@@ -118,11 +118,16 @@ def test_populate_adds_rows_for_matching_labels(custom_chapters, record_stub):
 
 
 @pytest.mark.parametrize(
-    "scope_enum",
-    [DuplicityScopeEnum.SERVICE, DuplicityScopeEnum.NONE, DuplicityScopeEnum.BOTH],
-    ids=["duplicity-scope-service", "duplicity-scope-none", "duplicity-scope-both"],
+    "scope_enum, expected_in_chapter_2",
+    [
+        (DuplicityScopeEnum.NONE, False),
+        (DuplicityScopeEnum.SERVICE, False),
+        (DuplicityScopeEnum.CUSTOM, True),
+        (DuplicityScopeEnum.BOTH, True),
+    ],
+    ids=["duplicity-scope-none", "duplicity-scope-service", "duplicity-scope-custom", "duplicity-scope-both"],
 )
-def test_populate_duplicity_scope_rows_present(custom_chapters, record_stub, mocker, scope_enum):
+def test_populate_duplicity_scope_rows_present(custom_chapters, record_stub, mocker, scope_enum, expected_in_chapter_2):
     # Arrange
     record1 = record_stub("org/repo#1", ["bug", "feature"])  # matches Chapter 1 & 2
     records: dict[str, Record] = {"org/repo#1": record1}
@@ -132,9 +137,137 @@ def test_populate_duplicity_scope_rows_present(custom_chapters, record_stub, moc
     )
     # Act
     custom_chapters.populate(records)
-    # Assert (row appears in both regardless of scope; deterministic ordering of keys)
+    # Assert - first matching chapter always receives the record; the second only when scope allows custom dups
     assert list(custom_chapters.chapters["Chapter 1"].rows.keys()) == ["org/repo#1"]
-    assert list(custom_chapters.chapters["Chapter 2"].rows.keys()) == ["org/repo#1"]
+    assert ("org/repo#1" in custom_chapters.chapters["Chapter 2"].rows) is expected_in_chapter_2
+    assert record1.chapter_presence_count() == (2 if expected_in_chapter_2 else 1)
+    assert custom_chapters.populated_record_numbers_list == ["org/repo#1"]
+
+
+@pytest.mark.parametrize(
+    "scope_enum, expected",
+    [
+        (DuplicityScopeEnum.NONE, False),
+        (DuplicityScopeEnum.SERVICE, False),
+        (DuplicityScopeEnum.CUSTOM, True),
+        (DuplicityScopeEnum.BOTH, True),
+    ],
+)
+def test_duplicity_allowed_per_scope(mocker, scope_enum, expected):
+    # Arrange
+    mocker.patch(
+        "release_notes_generator.action_inputs.ActionInputs.get_duplicity_scope",
+        return_value=scope_enum,
+    )
+    # Act / Assert
+    assert CustomChapters.duplicity_allowed() is expected
+
+
+def test_populate_duplicity_none_uses_rendered_order(record_stub, mocker):
+    # Arrange - 'Bugfixes' is defined later but rendered first because of explicit order
+    mocker.patch(
+        "release_notes_generator.action_inputs.ActionInputs.get_duplicity_scope",
+        return_value=DuplicityScopeEnum.NONE,
+    )
+    cc = CustomChapters()
+    cc.from_yaml_array(
+        [
+            {"title": "Client Facing", "labels": "client facing", "order": 20},
+            {"title": "Bugfixes", "labels": "bug", "order": 10},
+        ]
+    )
+    record = record_stub("org/repo#51", ["client facing", "bug"])
+    # Act
+    cc.populate({"org/repo#51": record})
+    # Assert - record lands only in the chapter the reader sees first
+    assert "org/repo#51" in cc.chapters["Bugfixes"].rows
+    assert "org/repo#51" not in cc.chapters["Client Facing"].rows
+
+
+def test_populate_duplicity_none_uses_definition_order_without_order_key(record_stub, mocker):
+    # Arrange - issue #360 scenario: no explicit order, YAML definition order wins
+    mocker.patch(
+        "release_notes_generator.action_inputs.ActionInputs.get_duplicity_scope",
+        return_value=DuplicityScopeEnum.NONE,
+    )
+    cc = CustomChapters()
+    cc.from_yaml_array(
+        [
+            {"title": "Client Facing", "labels": "client facing"},
+            {"title": "Bugfixes", "labels": "bug"},
+        ]
+    )
+    record = record_stub("org/repo#51", ["client facing", "bug"])
+    # Act
+    cc.populate({"org/repo#51": record})
+    # Assert
+    assert "org/repo#51" in cc.chapters["Client Facing"].rows
+    assert "org/repo#51" not in cc.chapters["Bugfixes"].rows
+    assert cc.to_string().count("org/repo#51 row") == 1
+
+
+@pytest.mark.parametrize("scope_enum", [DuplicityScopeEnum.NONE, DuplicityScopeEnum.SERVICE])
+def test_populate_duplicity_disallowed_hidden_chapter_does_not_block_visible(record_stub, mocker, scope_enum):
+    # Arrange
+    mocker.patch(
+        "release_notes_generator.action_inputs.ActionInputs.get_duplicity_scope",
+        return_value=scope_enum,
+    )
+    cc = CustomChapters()
+    cc.from_yaml_array(
+        [
+            {"title": "Hidden1", "labels": "bug", "hidden": True},
+            {"title": "Visible1", "labels": "bug"},
+            {"title": "Hidden2", "labels": "bug", "hidden": True},
+            {"title": "Visible2", "labels": "bug"},
+        ]
+    )
+    record = record_stub("org/repo#1", ["bug"])
+    # Act
+    cc.populate({"org/repo#1": record})
+    # Assert - hidden chapters keep tracking, only the first visible chapter is rendered
+    assert "org/repo#1" in cc.chapters["Hidden1"].rows
+    assert "org/repo#1" in cc.chapters["Visible1"].rows
+    assert "org/repo#1" in cc.chapters["Hidden2"].rows
+    assert "org/repo#1" not in cc.chapters["Visible2"].rows
+    assert record.chapter_presence_count() == 1
+
+
+def test_populate_duplicity_none_records_are_independent(record_stub, mocker):
+    # Arrange - the gate is per record; a second record still reaches its own first chapter
+    mocker.patch(
+        "release_notes_generator.action_inputs.ActionInputs.get_duplicity_scope",
+        return_value=DuplicityScopeEnum.NONE,
+    )
+    cc = CustomChapters()
+    cc.from_yaml_array([{"title": "A", "labels": "a"}, {"title": "B", "labels": "b"}])
+    record1 = record_stub("org/repo#1", ["a", "b"])
+    record2 = record_stub("org/repo#2", ["b"])
+    # Act
+    cc.populate({"org/repo#1": record1, "org/repo#2": record2})
+    # Assert
+    assert list(cc.chapters["A"].rows.keys()) == ["org/repo#1"]
+    assert list(cc.chapters["B"].rows.keys()) == ["org/repo#2"]
+
+
+def test_populate_duplicity_none_verbose_logs_skip(record_stub, mocker, caplog, monkeypatch):
+    # Arrange
+    caplog.set_level("DEBUG")
+    mocker.patch(
+        "release_notes_generator.action_inputs.ActionInputs.get_duplicity_scope",
+        return_value=DuplicityScopeEnum.NONE,
+    )
+    monkeypatch.setattr(ActionInputs, "get_verbose", staticmethod(lambda: True))
+    cc = CustomChapters()
+    cc.from_yaml_array([{"title": "A", "labels": "a"}, {"title": "B", "labels": "b"}])
+    record = record_stub("org/repo#1", ["a", "b"])
+    # Act
+    cc.populate({"org/repo#1": record})
+    # Assert
+    assert any(
+        "org/repo#1" in r.getMessage() and "'B'" in r.getMessage() and "already in 'A'" in r.getMessage()
+        for r in caplog.records
+    )
 
 
 def test_custom_chapters_from_yaml_array():

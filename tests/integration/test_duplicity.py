@@ -206,12 +206,10 @@ def test_duplicity_scope_service_allows_service_prevents_custom(
     make_repo: Callable[..., Repository],
     make_release: Callable[..., GitRelease],
 ) -> None:
-    """scope=service allows duplicate rows in service chapters but prevents service-only dedup.
+    """scope=service allows duplicate rows in service chapters but prevents custom chapter duplicates.
 
-    Custom chapters always show records in all matching chapters regardless of scope.
-    scope=service allows service chapter duplicates (same as both for service),
-    while scope=custom prevents them.  This test verifies the service-chapter
-    behaviour by comparing against scope=custom.
+    A dual-labeled record is placed only into the first matching custom chapter,
+    while an unlabeled record may still appear in several service chapters.
     """
     repo = make_repo("org/repo")
     release = make_release("v0.9.0")
@@ -246,7 +244,66 @@ def test_duplicity_scope_service_allows_service_prevents_custom(
         {"INPUT_CHAPTERS": chapters_yaml, "INPUT_DUPLICITY_SCOPE": "service", "INPUT_WARNINGS": "true"},
     )
 
-    # Custom chapters always show all label matches (scope does not affect custom)
-    assert actual.count("Custom dup item") == 2, "Custom dups always shown regardless of scope"
+    # Custom chapters: scope=service prevents duplicates — record only in the first matching chapter
+    assert actual.count("Custom dup item") == 1, "Custom dups must be prevented with scope=service"
+    alpha_section = actual.split("### Alpha")[1].split("###")[0]
+    assert "Custom dup item" in alpha_section, "Record must stay in the first matching chapter"
     # Service chapters: duplicity allowed with scope=service — record appears in multiple
     assert actual.count("Service dup item") >= 2, "Service chapter dups must be allowed with scope=service"
+
+
+# ---------------------------------------------------------------------------
+# duplicity_scope=none → custom chapters do not duplicate (issue #360)
+# ---------------------------------------------------------------------------
+
+
+def test_duplicity_scope_none_prevents_custom_chapter_duplicates(
+    mocker: MockerFixture,
+    patch_env: Callable,
+    mock_github: object,
+    make_issue: Callable[..., Issue],
+    make_pr: Callable[..., PullRequest],
+    make_repo: Callable[..., Repository],
+    make_release: Callable[..., GitRelease],
+) -> None:
+    """With scope=none, a dual-labeled record appears once, in the first matching custom chapter, without icon."""
+    repo = make_repo("org/repo")
+    release = make_release("v0.9.0")
+
+    chapters_yaml = (
+        "- {title: 'Client Facing', label: 'client facing'}\n"
+        "- {title: 'New Features', label: enhancement}\n"
+        "- {title: 'Bugfixes', label: bug}"
+    )
+    i1 = make_issue(1, "closed", ["client facing", "bug"], title="Dual item", user_login="dev1")
+    pr10 = make_pr(10, title="Fix dual", body="Closes #1\n", user_login="dev1")
+
+    data = build_mined_data(
+        repo=repo,
+        issues=[(i1, repo)],
+        pull_requests=[(pr10, repo)],
+        commits=[],
+        release=release,
+        since=datetime(2023, 1, 1),
+    )
+    mocker.patch.object(DataMiner, "check_repository_exists", return_value=True)
+    mocker.patch.object(DataMiner, "mine_data", return_value=data)
+    mocker.patch(
+        "release_notes_generator.record.factory.default_record_factory.get_issues_for_pr",
+        return_value=set(),
+    )
+
+    actual = capture_run(
+        patch_env,
+        {
+            "INPUT_CHAPTERS": chapters_yaml,
+            "INPUT_DUPLICITY_SCOPE": "none",
+            "INPUT_WARNINGS": "true",
+            "INPUT_PRINT_EMPTY_CHAPTERS": "false",
+        },
+    )
+
+    assert actual.count("Dual item") == 1, "Record must appear exactly once with scope=none"
+    assert "### Client Facing" in actual, "First matching chapter must be rendered"
+    assert "### Bugfixes" not in actual, "Second matching chapter must stay empty and not be printed"
+    assert "\U0001f514" not in actual, "Duplicity icon must not appear with scope=none"

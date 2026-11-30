@@ -30,6 +30,7 @@ from release_notes_generator.model.record.commit_record import CommitRecord
 from release_notes_generator.model.record.hierarchy_issue_record import HierarchyIssueRecord
 from release_notes_generator.model.record.record import Record
 from release_notes_generator.utils.constants import UNCATEGORIZED_CHAPTER_TITLE
+from release_notes_generator.utils.enums import DuplicityScopeEnum
 from release_notes_generator.utils.utils import normalize_labels
 
 logger = logging.getLogger(__name__)
@@ -96,15 +97,70 @@ class CustomChapters(BaseChapters):
             return True
         return False
 
+    @staticmethod
+    def duplicity_allowed() -> bool:
+        """
+        Check if a record may appear in more than one visible custom chapter.
+
+        Returns:
+            True when ``duplicity-scope`` is ``custom`` or ``both``, False otherwise.
+        """
+        return ActionInputs.get_duplicity_scope() in (DuplicityScopeEnum.CUSTOM, DuplicityScopeEnum.BOTH)
+
+    def _route_by_labels(
+        self,
+        record_id: str,
+        record: Record,
+        record_labels: list[str],
+        label_chapters: list[Chapter],
+        allow_duplicates: bool,
+    ) -> None:
+        """Add a record to every label-matching chapter, honouring the duplicity scope.
+
+        Hidden chapters always receive the record (tracking only) and never block it from a visible chapter.
+        When duplicates are not allowed, only the first matching visible chapter in rendered order receives it.
+
+        Parameters:
+            record_id: The unique record identifier.
+            record: The record to route.
+            record_labels: Labels attached to the record.
+            label_chapters: Label-routed chapters in rendered order.
+            allow_duplicates: Whether the record may appear in more than one visible chapter.
+        """
+        first_visible_title: str | None = None
+        for ch in label_chapters:
+            if not any(lbl in ch.labels for lbl in record_labels):
+                continue
+            if not ch.hidden:
+                if first_visible_title is not None and not allow_duplicates:
+                    if ActionInputs.get_verbose():
+                        logger.debug(
+                            "Record %s not added to chapter '%s': already in '%s' and duplicity-scope "
+                            "does not allow custom chapter duplicates",
+                            record_id,
+                            ch.title,
+                            first_visible_title,
+                        )
+                    continue
+                if first_visible_title is None:
+                    first_visible_title = ch.title
+            self._add_record_to_chapter(record_id, record, ch)
+
     def populate(self, records: dict[str, Record]) -> None:
         """
         Populates the custom chapters with records.
+
+        When ``duplicity-scope`` does not allow custom chapter duplicates (``none`` or ``service``),
+        a record is placed only into the first matching visible chapter in rendered order.
 
         Parameters:
             records: A dictionary of records keyed by 'owner/repo#number' and values are Record objects.
         """
         hierarchy_enabled = ActionInputs.get_hierarchy()
         coh_chapter = self._find_catch_open_hierarchy_chapter()
+        allow_duplicates = self.duplicity_allowed()
+        # COH chapter is only populated via the hierarchy-state gate, never by label routing.
+        label_chapters = [ch for ch in self._sorted_chapters() if not ch.catch_open_hierarchy]
 
         if coh_chapter and not hierarchy_enabled:
             logger.warning("catch-open-hierarchy has no effect when hierarchy is disabled")
@@ -146,11 +202,7 @@ class CustomChapters(BaseChapters):
             if not record_labels:
                 continue
 
-            for ch in self.chapters.values():
-                if ch.catch_open_hierarchy:
-                    continue  # COH chapter is only populated via the hierarchy-state gate
-                if any(lbl in ch.labels for lbl in record_labels):
-                    self._add_record_to_chapter(record_id, record, ch)
+            self._route_by_labels(record_id, record, record_labels, label_chapters, allow_duplicates)
 
     def _sorted_chapters(self) -> list[Chapter]:
         """Return chapters sorted by explicit order then first-seen position.
