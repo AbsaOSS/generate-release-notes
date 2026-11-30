@@ -20,6 +20,7 @@ This module provides utilities for GitHub Actions.
 
 import os
 import sys
+import uuid
 
 
 def get_action_input(name: str, default: str = "") -> str:
@@ -34,23 +35,32 @@ def get_action_input(name: str, default: str = "") -> str:
     return os.getenv(f"INPUT_{name.replace('-', '_').upper()}", default=default)
 
 
-def set_action_output(name: str, value: str, default_output_path: str = "default_output.txt"):
+def set_action_output(name: str, value: str, default_output_path: str = "default_output.txt") -> None:
     """
     Write an action output to a file in the format expected by GitHub Actions.
+
+    Each call uses a new random heredoc delimiter, so no line of the value can end the output early.
 
     @param name: The name of the output parameter.
     @param value: The value of the output parameter.
     @param default_output_path: The default file path to which the output is written if the
     'GITHUB_OUTPUT' environment variable is not set. Defaults to "default_output.txt".
+    @raises ValueError: If the name or the value contains the generated delimiter.
     """
+    delimiter = "ghadelimiter_{}".format(uuid.uuid4())
+    if delimiter in name:
+        raise ValueError('Unexpected input: name should not contain the delimiter "{}"'.format(delimiter))
+    if delimiter in value:
+        raise ValueError('Unexpected input: value should not contain the delimiter "{}"'.format(delimiter))
+
     output_file = os.getenv("GITHUB_OUTPUT", default_output_path)
     with open(output_file, "a", encoding="utf-8") as f:
-        f.write(f"{name}<<EOF\n")
+        f.write(f"{name}<<{delimiter}\n")
         f.write(f"{value}")
         # The closing delimiter must start its own line, or the runner can't find it.
         if not value.endswith("\n"):
             f.write("\n")
-        f.write("EOF\n")
+        f.write(f"{delimiter}\n")
 
 
 def set_action_failed(message: str) -> None:
