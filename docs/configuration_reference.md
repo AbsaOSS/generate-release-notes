@@ -26,7 +26,7 @@ This page lists all action inputs and outputs with defaults. Grouped for readabi
 | `coderabbit-support-active` | No | `false` | Enable CodeRabbit fallback when manual notes absent. |
 | `coderabbit-release-notes-title` | No | `Summary by CodeRabbit` | Regex for CodeRabbit summary header. |
 | `coderabbit-summary-ignore-groups` | No | "" | Comma or newline list of group names to discard from CodeRabbit summary. |
-| `row-format-hierarchy-issue` | No | `{type}: _{title}_ {number} {progress}` | Template for hierarchy (parent) issue rows. |
+| `row-format-hierarchy-issue` | No | `{type}: _{title}_ {number}` | Template for hierarchy (parent) issue rows. |
 | `row-format-issue` | No | `{type}: {number} _{title}_ developed by {developers} in {pull-requests}` | Template for issue rows. |
 | `row-format-pr` | No | `{number} _{title}_ developed by {developers}` | Template for PR rows. |
 | `row-format-link-pr` | No | `true` | If true adds `PR:` prefix when a PR is listed without an issue. |
@@ -40,7 +40,7 @@ This page lists all action inputs and outputs with defaults. Grouped for readabi
 |---------|--------------|
 | Issue | `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`, `{pull-requests}` |
 | PR | `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}` |
-| Hierarchy Issue | `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`, `{progress}` |
+| Hierarchy Issue | `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}` |
 
 Placeholders are case-insensitive; unknown placeholders are removed silently.
 

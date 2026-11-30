@@ -41,7 +41,7 @@ Optional inputs related to hierarchy:
 ## Example Result
 ```markdown
 ### New Features 🎉
-- Epic: _Make Login Service releasable under new Maven central repository_ #140 1/2 done
+- Epic: _Make Login Service releasable under new Maven central repository_ #140
   - Updated `sbt.version` to `1.11.5` for release.
   - Updated Developers
   - Updated `sbt-ci-release` to `1.11.2`
@@ -50,7 +50,7 @@ Optional inputs related to hierarchy:
     - Add user MFA enrollment flow
   - 🟡 Feature: _Add OAuth2 login_ #125  ← open sub-issue under closed Epic
 ```
-(1st four indented bullets under Epic line represent the extracted release notes from the parent hierarchy issue's body. `1/2 done` is the default [`{progress}`](#progress-format-token) token: one of the Epic's two direct sub-issues is closed.)
+(1st four indented bullets under Epic line represent the extracted release notes from the parent hierarchy issue's body.)
 
 ## `{progress}` Format Token
 
@@ -62,12 +62,10 @@ The `{progress}` token is available in `row-format-hierarchy-issue`. It renders 
 
 ### Example
 
-`{progress}` is part of the default `row-format-hierarchy-issue` value, so no configuration is needed:
+Configuration required to enable `{progress}` in hierarchy rows:
 ```yaml
-row-format-hierarchy-issue: "{type}: _{title}_ {number} {progress}"  # default
+row-format-hierarchy-issue: "{type}: _{title}_ {number} {progress}"
 ```
-
-To hide progress, set `row-format-hierarchy-issue` to a template without the token, e.g. `"{type}: _{title}_ {number}"`.
 
 Resulting output (hierarchy issues only — sub-issue rows use `row-format-issue` and do not carry `{progress}`):
 ```markdown
