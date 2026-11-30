@@ -1012,3 +1012,18 @@ def test_to_chapter_row_no_release_notes_body_omits_block(mocker, patch_hierarch
     row = record.to_chapter_row()
 
     assert "_Release Notes_:" not in row, f"No Release Notes heading expected; got:\n{row}"
+
+
+def test_to_chapter_row_renders_backslash_titles_literally(mocker, patch_hierarchy_action_inputs):
+    """Titles with backslashes render verbatim in parent and sub-issue rows instead of failing the run (#371)."""
+    parent = make_minimal_issue(mocker, IssueRecord.ISSUE_STATE_CLOSED, number=300)
+    parent.title = r"Support \d in regex filter"
+    record = HierarchyIssueRecord(parent)
+    sub_issue = make_closed_sub_issue_record_with_pr(mocker, number=450)
+    sub_issue.issue.title = r"Fix path C:\Users\new handling"
+    record.sub_issues["450"] = sub_issue
+
+    row = record.to_chapter_row()
+
+    assert r"_Support \d in regex filter_" in row, f"Parent title must render literally; got:\n{row}"
+    assert r"_Fix path C:\Users\new handling_" in row, f"Sub-issue title must render literally; got:\n{row}"

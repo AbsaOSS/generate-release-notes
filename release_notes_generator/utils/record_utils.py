@@ -177,6 +177,10 @@ def format_row_with_suppression(template: str, values: dict[str, Any]) -> str:
     """
     Format a row template while suppressing fragments for empty values.
 
+    Values are inserted as-is: backslashes in them are not read as regex escapes and
+    placeholder names inside them (e.g. a title mentioning "{assignees}") are not expanded.
+    Whitespace runs in the finished row are still collapsed to single spaces.
+
     Parameters:
         template: The format string with placeholders like "{type}: {number} _{title}_".
         values: Mapping of placeholder keys to values (may be empty strings).
@@ -224,8 +228,17 @@ def format_row_with_suppression(template: str, values: dict[str, Any]) -> str:
             flags=re.IGNORECASE,
         )
 
-    for key, value in values.items():
-        result = re.sub(placeholder(key), str(value), result, flags=re.IGNORECASE)
+    # Fill all placeholders in one pass with a function replacement, so values are neither
+    # parsed as a re.sub template nor scanned again for other placeholders.
+    lookup = {key.lower(): str(value) for key, value in values.items()}
+    if lookup:
+        keys_pattern = "|".join(re.escape(key) for key in lookup)
+        result = re.sub(
+            rf"\{{({keys_pattern})\}}",
+            lambda match: lookup[match.group(1).lower()],
+            result,
+            flags=re.IGNORECASE,
+        )
 
     return re.sub(r"\s+", " ", result).strip()
 
