@@ -15,6 +15,8 @@
 #
 
 import logging
+from pathlib import Path
+
 import yaml
 import pytest
 from release_notes_generator.action_inputs import ActionInputs
@@ -556,12 +558,32 @@ def test_detect_row_format_invalid_keywords_with_invalid_keywords(caplog):
 
 def test_get_row_format_hierarchy_issue_cleans_invalid_keywords(mocker, caplog):
     caplog.set_level(logging.ERROR)
+    ActionInputs.reset_caches()
     mocker.patch(
         "release_notes_generator.action_inputs.get_action_input",
         return_value="{type}: _{title}_ {number} {invalid}",
     )
-    fmt = ActionInputs.get_row_format_hierarchy_issue()
-    assert "{invalid}" not in fmt
+    try:
+        fmt = ActionInputs.get_row_format_hierarchy_issue()
+        assert "{invalid}" not in fmt
+    finally:
+        ActionInputs.reset_caches()
+
+
+def test_get_row_format_hierarchy_issue_default_includes_progress_and_matches_action_yml(monkeypatch):
+    """Unset input → Python fallback includes {progress} and stays in sync with the action.yml default."""
+    action_yml = Path(__file__).resolve().parents[3] / "action.yml"
+    with action_yml.open(encoding="utf-8") as f:
+        yml_default = yaml.safe_load(f)["inputs"]["row-format-hierarchy-issue"]["default"]
+
+    monkeypatch.delenv("INPUT_ROW_FORMAT_HIERARCHY_ISSUE", raising=False)
+    ActionInputs.reset_caches()
+    try:
+        fmt = ActionInputs.get_row_format_hierarchy_issue()
+        assert "{progress}" in fmt
+        assert fmt == yml_default
+    finally:
+        ActionInputs.reset_caches()
 
 
 def test_clean_row_format_invalid_keywords_no_keywords():

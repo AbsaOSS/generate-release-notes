@@ -533,7 +533,7 @@ class ActionInputs:
         """
         if ActionInputs._row_format_hierarchy_issue is None:
             ActionInputs._row_format_hierarchy_issue = ActionInputs._detect_row_format_invalid_keywords(
-                get_action_input(ROW_FORMAT_HIERARCHY_ISSUE, "{type}: _{title}_ {number}").strip(),
+                get_action_input(ROW_FORMAT_HIERARCHY_ISSUE, "{type}: _{title}_ {number} {progress}").strip(),
                 row_type=ActionInputs.ROW_TYPE_HIERARCHY_ISSUE,
                 clean=True,
             )
