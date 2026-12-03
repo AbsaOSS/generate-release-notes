@@ -1,45 +1,40 @@
 # Release Notes Scrapper Action
 
-Automatically generate **structured release notes** directly from your GitHub issues and pull requests.  
-Categorize changes, highlight contributors, and maintain consistent release documentation — all fully automated.
-
 [![Version](https://img.shields.io/github/v/release/AbsaOSS/generate-release-notes)](https://github.com/AbsaOSS/generate-release-notes/releases)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Release%20Notes%20Scrapper-blue)](https://github.com/marketplace/actions/release-notes-scrapper)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+
+## Purpose
+
+A GitHub Action that generates structured release notes for a release tag from the repository's issues, pull
+requests and commits. It groups the changes into chapters by label, and its output goes straight into a draft
+release.
+
+## Contents
 
 - [Overview](#overview)
-- [Motivation](#motivation)
-- [Quick Start](#quick-start)
-- [How Release Notes Are Recognized](#how-release-notes-are-recognized)
-- [Requirements](#requirements)
-- [Configuration](#configuration)
-- [Example Workflow](#example-workflow)
-- [Feature Tutorials](#feature-tutorials)
-- [Troubleshooting](#troubleshooting)
-- [Developer & Contribution Guide](#developer--contribution-guide)
-- [License & Support](#license--support)
+- [Usage](#usage)
+- [Inputs and outputs](#inputs-and-outputs)
+- [Where next](#where-next)
+- [Developer Guide](#developer-guide)
+- [Contributing](#contributing)
+- [License](#license)
+- [Contact](#contact)
 
 ## Overview
 
-**Release Notes Scrapper Action** scans issues, pull requests, and commits to create categorized release notes for your project releases.  
-It groups changes by labels (e.g., “Bugfixes 🛠”, “New Features 🎉”) and extracts relevant content from PR descriptions or CodeRabbit summaries.
+- Reads the bullets under a `Release Notes:` section in each issue and its linked PRs → [Release Notes Extraction](docs/features/release_notes_extraction.md)
+- Falls back to a CodeRabbit summary when a PR has no notes, if enabled → [CodeRabbit Integration](docs/features/coderabbit_integration.md)
+- Groups the records into chapters by label, such as "Bugfixes 🛠" or "New Features 🎉" → [Custom Chapters](docs/features/custom_chapters.md)
+- Shows parent issues with their sub-issues → [Issue Hierarchy Support](docs/features/issue_hierarchy_support.md)
+- Surfaces gaps, such as issues without PRs or PRs without notes → [Service Chapters](docs/features/service_chapters.md)
+- Selects the release window by tags, by commit graph or by dates → [Tag Range Selection](docs/features/tag_range.md), [Compare Mode](docs/features/compare_mode.md), [Date Selection](docs/features/date_selection.md)
+- Formats every row from a template → [Custom Row Formats](docs/features/custom_row_formats.md)
+- Never fabricates content: the same inputs give the same notes → [Motivation](docs/motivation.md)
 
-### Key Benefits
-- Fully automated release note generation
-- Categorization by labels or issue hierarchy
-- Built-in “Service Chapters” to detect missing or incomplete release notes
-- Configurable templates and icons
-- Smart duplicate detection
+## Usage
 
-## Motivation
-
-Good documentation isn’t optional — it’s your project’s memory.  
-This Action was created to make structured release documentation effortless and consistent across teams.
-
-👉 For the full background and design principles, see [docs/motivation.md](/docs/motivation.md)
-
-## Quick Start
-
-Use the following steps to generate release notes. Version `v1.4.0` requires Python 3.11 or newer, so configure it explicitly.
+One step after `actions/setup-python` ([Prerequisites](docs/action.md#prerequisites)):
 
 ```yaml
 - uses: actions/setup-python@v7
@@ -59,7 +54,8 @@ Use the following steps to generate release notes. Version `v1.4.0` requires Pyt
       - {"title": "Bugfixes 🛠", "labels": ["bug", "error"]}                  # multi-label form (YAML list)
 ```
 
-**Example output snippet:**
+The step fetches the closed issues and PRs since the previous release, sorts them into chapters, and writes the
+`release-notes` output:
 
 ```markdown
 ### New Features 🎉
@@ -74,148 +70,72 @@ Use the following steps to generate release notes. Version `v1.4.0` requires Pyt
 https://github.com/org/repo/compare/v1.1.0...v1.2.0
 ```
 
-**That’s it** — the Action will:
+A complete manual-release workflow: [examples/release_draft.yml](examples/release_draft.yml).
 
-1. Fetch all closed issues and PRs from latest till now.
-2. Categorize them by labels.
-3. Extract release note text and contributors.
-4. Output a Markdown section ready for publishing.
+## Inputs and outputs
 
-## How Release Notes Are Recognized
+Every input at a glance; required flags, defaults and formats are in the [action reference](docs/action.md#inputs).
 
-The action looks for a section whose heading matches the first regex `[Rr]elease [Nn]otes:` (configurable via `release-notes-title`) in the **issue body**, then in each **linked PR body**. Every bullet line (`-`, `*`, or `+`) immediately below that heading becomes one release note entry.
+- `tag-name` (required): the release tag to generate notes for
+- `from-tag-name`: the previous release tag; empty means the latest final release
+- `chapters`: the chapters, each a title with its labels
+- `super-chapters`: headings that group the chapters by label
+- `hierarchy`: show parent issues with their sub-issues
+- `published-at`: start the window at the previous release's publish time
+- `skip-release-notes-labels`: labels that exclude an issue or PR
+- `warnings`: generate the Service Chapters
+- `hidden-service-chapters`: Service Chapters to hide
+- `service-chapter-order`: the order of the Service Chapters
+- `service-chapter-exclude`: labels that keep a record out of a Service Chapter
+- `print-empty-chapters`: print a chapter heading with no records
+- `duplicity-scope`: where a record may appear twice
+- `duplicity-icon`: the icon of a duplicate row
+- `open-hierarchy-sub-issue-icon`: the icon of an open sub-issue under a closed parent
+- `verbose`: debug logging
+- `release-notes-title`: the regex that finds the notes section in a body
+- `coderabbit-support-active`: use the CodeRabbit summary when notes are missing
+- `coderabbit-release-notes-title`: the regex that finds the CodeRabbit summary
+- `coderabbit-summary-ignore-groups`: CodeRabbit groups to drop
+- `row-format-hierarchy-issue`: the row template of a parent issue
+- `row-format-issue`: the row template of an issue
+- `row-format-pr`: the row template of a PR
+- `row-format-link-pr`: prefix `PR:` to a PR listed without an issue
+- `release-notes` (output): the generated Markdown
+- `prerelease` (output): `true` when `tag-name` has a pre-release suffix
 
-**Example — issue or PR body:**
+## Where next
 
-```markdown
-Some intro text
+| I want to… | Read |
+|---|---|
+| set every input, read a pre-release tag, check what went wrong | [Action reference](docs/action.md) |
+| know why the action works as it does | [Motivation](docs/motivation.md) |
+| control where release notes come from | [Release Notes Extraction](docs/features/release_notes_extraction.md), [CodeRabbit Integration](docs/features/coderabbit_integration.md) |
+| keep work out of the notes | [Skip Labels](docs/features/skip_labels.md) |
+| see gaps and duplicates | [Service Chapters](docs/features/service_chapters.md), [Duplicity Handling](docs/features/duplicity_handling.md) |
+| choose the release window | [Tag Range Selection](docs/features/tag_range.md), [Compare Mode](docs/features/compare_mode.md), [Date Selection](docs/features/date_selection.md) |
+| shape the chapters and rows | [Custom Chapters](docs/features/custom_chapters.md), [Custom Row Formats](docs/features/custom_row_formats.md), [Issue Hierarchy Support](docs/features/issue_hierarchy_support.md) |
+| debug a run | [Verbose Mode](docs/features/verbose_mode.md) |
+| copy a workflow, see an output | [release workflow](examples/release_draft.yml), [output with hierarchy](examples/output_example_with_hierarchy.md), [output without hierarchy](examples/output_example_no_hierarchy.md) |
+| set up the repository, run the gates, cut a release | [Developer guide](DEVELOPER.md) |
+| contribute a change | [Contributing](CONTRIBUTING.md) |
 
-Release Notes:
-- Add user MFA enrollment flow
-- Improve cache invalidation logic
+## Developer Guide
 
-Other commentary...
-```
+Setup, the gates, the integration tests, a local run, the action's venv, CI, versioning, the release and the page
+rules: [DEVELOPER.md](DEVELOPER.md).
 
-Only the first matching section per body is used; content outside it is ignored. If no section is found in any linked PR body and [CodeRabbit Integration](docs/features/coderabbit_integration.md) is enabled, the AI-generated summary is used as a fallback.
+## Contributing
 
-For full details — including the configurable title regex, `skip-release-notes-labels`, and edge cases — see [Release Notes Extraction](docs/features/release_notes_extraction.md).
+Contributions are welcome. Bug reports, feature requests, and branch and pull request rules:
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Requirements
+## License
 
-To run this action successfully, make sure your environment meets the following requirements:
+Licensed under the Apache License 2.0; see [LICENSE](LICENSE).
 
-| Requirement                | Description                                                                                                                     |
-|----------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| **GitHub Token**           | A GitHub token with permission to read issues, pull requests, and releases. Usually available as `${{ secrets.GITHUB_TOKEN }}`. |
-| **Python 3.11+**           | Version `v1.4.0` requires Python 3.11 or newer. Set the interpreter explicitly with `actions/setup-python` because the runner's default Python may differ. |
-| **Repository Permissions** | The action needs at least `read` access to issues and pull requests, and `write` access to create or update release drafts.     |
-| **YAML Chapters Config**   | Each chapter must have a `title`, and a `label` or `labels`. Example: `{"title": "Bugfixes 🛠", "labels": "bug, fix"}`.         |
+## Contact
 
-## Configuration
-
-Only a few inputs are required to get started:
-
-| Name           | Description                                                                  | Required | Default |
-|----------------|------------------------------------------------------------------------------|----------|---------|
-| `GITHUB_TOKEN` | GitHub token for authentication                                              | Yes      | -       |
-| `tag-name`     | Target tag for the release; see [Pre-release Tags](#pre-release-tags)        | Yes      | -       |
-| `chapters`     | YAML multi-line list mapping titles to labels (supports `label` or `labels`) | No       | -       | 
-| `verbose`      | Enable detailed logging                                                      | No       | false   |
-
-For the full input and output reference, see [Configuration reference](docs/configuration_reference.md).  
-For how label → chapter mapping and aggregation works, see [Custom Chapters Behavior](docs/configuration_reference.md#custom-chapters-behavior).
-
-> **Important**: In compare mode (`from-tag-name` provided), **both** `tag-name` and
-> `from-tag-name` must exist as git tags in the repository. The action checks each tag
-> via the GitHub API before calling compare and exits with a tag-specific error if either
-> is absent.
-
-### Pre-release Tags
-
-`tag-name` and `from-tag-name` accept a tag with a pre-release suffix. The action keeps the suffix as given in every
-tag name it uses, such as the Full Changelog link.
-
-| Form    | Examples                                |
-|---------|-----------------------------------------|
-| SemVer  | `v0.9.0-RC1`, `v1.0.0-alpha.1`          |
-| PEP 440 | `v0.9.0rc1`, `v0.9.0a1`, `v0.9.0b2`     |
-
-- The `prerelease` output is `true` when `tag-name` has a pre-release suffix and `false` otherwise. Pass it to the
-  step that drafts the release, as [examples/release_draft.yml](examples/release_draft.yml) does.
-- Without `from-tag-name`, the notes start at the newest published release that isn't a pre-release, so the notes of
-  a final release after candidates cover everything since the previous final release. This relies on the release's
-  GitHub **pre-release flag**, not on the tag name: a candidate published without the flag can become the start.
-- A hotfix suffix such as `v1.0.0-HF1` counts as a pre-release, as SemVer has it.
-- [AbsaOSS/version-tag-check](https://github.com/AbsaOSS/version-tag-check), used in the example workflow, accepts
-  `vX.Y.Z-RCn` from v1.0.0 on, but not the PEP 440 form `vX.Y.ZrcN`.
-
-## Example Workflow
-
-For a complete manual-release workflow, see [examples/release_draft.yml](examples/release_draft.yml).
-
-## Feature Tutorials
-
-Each feature is documented separately — click a name below to learn configuration, examples, and best practices.
-
-| Feature                                                               | Scope                     | Description                                                                                                    |
-|-----------------------------------------------------------------------|---------------------------|----------------------------------------------------------------------------------------------------------------|
-| [Release Notes Extraction](docs/features/release_notes_extraction.md) | Extraction                | Core logic that scans descriptions to extract structured release notes (and optionally CodeRabbit summaries).  |
-| [CodeRabbit Integration](docs/features/coderabbit_integration.md)     | Extraction                | Optional extension to Release Notes Extraction, enabling AI-generated summaries when PR notes are missing.     |
-| [Skip Labels](docs/features/skip_labels.md)                           | Filtering                 | Exclude issues/PRs carrying configured labels from all release notes.                                          |
-| [Service Chapters](docs/features/service_chapters.md)                 | Quality & Warnings        | Surfaces gaps: issues without PRs, unlabeled items, PRs without notes, etc.                                    |
-| [Duplicity Handling](docs/features/duplicity_handling.md)             | Quality & Warnings        | Marks duplicate lines when the same issue appears in multiple chapters.                                        |
-| [Tag Range Selection](docs/features/tag_range.md)                     | Time Range                | Chooses scope via `tag-name`/`from-tag-name`.                                                                  |
-| [Compare Mode](docs/features/compare_mode.md)                         | Time Range                | Graph-based commit selection via `repo.compare()` — correct for branching release histories (maintenance + develop in parallel). |
-| [Date Selection](docs/features/date_selection.md)                     | Time Range                | Chooses scope via timestamps (`published-at` vs `created-at`).                                                 |
-| [Custom Row Formats](docs/features/custom_row_formats.md)             | Formatting & Presentation | Controls row templates and placeholders (`{number}`, `{title}`, `{developers}`, …).                            |
-| [Custom Chapters](docs/features/custom_chapters.md)                   | Formatting & Presentation | Maps labels to chapter headings; aggregates multiple labels under one title.                                   |
-| [Issue Hierarchy Support](docs/features/issue_hierarchy_support.md)   | Formatting & Presentation | Displays issue → sub-issue relationships.                                                                      |
-| [Verbose Mode](docs/features/verbose_mode.md)                         | Diagnostics & Technical   | Adds detailed logs for debugging.                                                                              |
-
-_Category legend (keep it consistent across docs)_
-
-- **Extraction** – how notes are gathered (core behavior).
-- **Filtering** – what gets included/excluded.
-- **Quality & Warnings** – health checks that keep releases clean.
-- **Time Range** – how the release window is determined.
-- **Formatting & Presentation** – how lines look.
-- **Diagnostics & Technical** – tooling, logs, debug.
-
-## Troubleshooting
-Common questions and quick pointers.
-
-| Symptom | Likely Cause | Where to Read More |
-|---------|--------------|--------------------|
-| Issue/PR missing from a chapter | Skip label applied | [Skip Labels](docs/features/skip_labels.md) |
-| Issue missing but its PR appears | No change increment detected for issue (no merged PR linkage) | [Release Notes Extraction](docs/features/release_notes_extraction.md) |
-| Chapter heading is empty | No qualifying records OR duplicates suppressed | [Custom Chapters](docs/features/custom_chapters.md#faq) |
-| Expected duplicate not shown | `duplicity-scope` excludes that chapter category | [Duplicity Handling](docs/features/duplicity_handling.md) |
-| CodeRabbit section ignored | Manual release notes section already present OR support disabled | [CodeRabbit Integration](docs/features/coderabbit_integration.md) |
-
-More Q&A: see the [Custom Chapters FAQ](docs/features/custom_chapters.md#faq).
-
-## Developer & Contribution Guide
-
-We love community contributions!
-- [Developer Guide](DEVELOPER.md)
-- [Contributing Guide](CONTRIBUTING.md)
-
-Typical contributions include:
-- Fixing bugs or edge cases
-- Improving documentation or examples
-- Adding new configuration options
-
-## License & Support
-
-This project is licensed under the **Apache License 2.0**.
-See the [LICENSE](/LICENSE) file for full terms.
-
-### Support & Contact
-- [Issues](https://github.com/AbsaOSS/generate-release-notes/issues)
-- [Discussions](https://github.com/AbsaOSS/generate-release-notes/discussions)
-
-## Acknowledgements
-
-Thanks to all contributors and teams who helped evolve this Action.
-Your feedback drives continuous improvement and automation quality.
+Maintained by [ABSA Group Limited](https://github.com/AbsaOSS). Open a
+[GitHub Issue](https://github.com/AbsaOSS/generate-release-notes/issues) for a bug or a feature request, or ask in
+[GitHub Discussions](https://github.com/AbsaOSS/generate-release-notes/discussions). Thanks to every contributor and
+team who helped evolve this action.

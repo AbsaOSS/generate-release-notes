@@ -3,6 +3,13 @@
 ## Purpose
 Define the window of work (issues, PRs, commits) to include in the release notes by specifying current and optional previous tags. Ensures only changes since the chosen baseline are reported.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [Related Features](#related-features)
+
 ## How It Works
 - Required input `tag-name` sets the target release tag (e.g. `v1.6.0`).
   - **Important**: this tag must exist in the repository; otherwise, the action fails.
@@ -11,7 +18,7 @@ Define the window of work (issues, PRs, commits) to include in the release notes
   - "Non-prerelease" means the release's GitHub pre-release flag is off; the tag name is not checked. Publish candidates with the flag on, or one can become the start of the next final release's notes.
   - If no prior release exists (first release), no filtering is applied; all issues/PRs are considered.
 - Tag normalization: both `1.6.0` and `v1.6.0` are treated as `v1.6.0` internally.
-- Pre-release tags: a SemVer (`v1.6.0-RC1`) or PEP 440 (`v1.6.0rc1`) suffix is accepted in both inputs and kept as given, e.g. `v1.6-RC1` → `v1.6.0-RC1`. See [Pre-release Tags](../../README.md#pre-release-tags).
+- Pre-release tags: a SemVer (`v1.6.0-RC1`) or PEP 440 (`v1.6.0rc1`) suffix is accepted in both inputs and kept as given, e.g. `v1.6-RC1` → `v1.6.0-RC1`. See [Pre-release tags](../action.md#pre-release-tags).
 - The time boundary ("since" value) is derived from the selected previous release timestamp (see Date Selection for which timestamp field is used).
 
 ## Configuration
@@ -49,5 +56,5 @@ https://github.com/org/repo/compare/v1.5.0...v1.6.0
 - [Service Chapters](./service_chapters.md) – uses the same time window to assess gaps.
 - [Release Notes Extraction](./release_notes_extraction.md) – only processes PRs/issues within the computed window.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)
 

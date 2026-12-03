@@ -22,14 +22,30 @@ on:
         description: 'Name of git tag to be created, and then draft release created. Syntax: "v[0-9]+.[0-9]+.[0-9]+".'
         required: true
       from-tag-name:
-        description: 'Name of the git tag from which to detect changes from. Default value: latest tag. Syntax: "v[0-9]+.[0-9]+.[0-9]+".'
+        description: >-
+          Name of the git tag from which to detect changes from.
+          Default value: latest tag. Syntax: "v[0-9]+.[0-9]+.[0-9]+".
         required: false
+
+permissions:
+  contents: write
+  issues: read
+  pull-requests: read
 
 jobs:
   release-draft:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The tag this run creates is what callers pin, so it must name a reviewed commit:
+      # master's, which its ruleset protects.
+      - name: Run only from master
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "Draft Release tags the commit it runs on. Run it from master, not $GITHUB_REF." >&2
+          exit 1
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -38,7 +54,7 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Check Format of Received Tag
+      - name: Check format of received target tag
         id: check-version-tag
         uses: AbsaOSS/version-tag-check@4145e48bf3f77a5afff2ec9afdd8afb6b53bce34 # v1.0.0
         env:
@@ -47,7 +63,7 @@ jobs:
           github-repository: ${{ github.repository }}
           version-tag: ${{ github.event.inputs.tag-name }}
 
-      - name: Check Format of Received From Tag
+      - name: Check format of received from tag
         if: ${{ github.event.inputs.from-tag-name }}
         id: check-version-from-tag
         uses: AbsaOSS/version-tag-check@4145e48bf3f77a5afff2ec9afdd8afb6b53bce34 # v1.0.0
@@ -58,15 +74,15 @@ jobs:
           version-tag: ${{ github.event.inputs.from-tag-name }}
           should-exist: true
 
-      - name: Create and Push Tag
+      - name: Create and push tag
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TAG_NAME: ${{ github.event.inputs.tag-name }}
         with:
           script: |
-            const tag = process.env.TAG_NAME
+            const tag = process.env.TAG_NAME;
             const ref = `refs/tags/${tag}`;
-            const sha = context.sha; // The SHA of the commit to tag
+            const sha = context.sha;
 
             await github.rest.git.createRef({
               owner: context.repo.owner,
@@ -80,25 +96,25 @@ jobs:
 
       - name: Generate Release Notes
         id: generate_release_notes
-        uses: AbsaOSS/generate-release-notes@B90223510d1704301a36a36f0d86a72a0e72f0cf # v1.0.0
+        uses: AbsaOSS/generate-release-notes@4592187ca123598c8f0bd6de06311c9f5cd8b773 # v1.3.3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          release-notes-title: "## [Rr]elease [Nn]otes"
           tag-name: ${{ github.event.inputs.tag-name }}
           from-tag-name: ${{ github.event.inputs.from-tag-name }}
           chapters: |
-            - {"title": "Entries to skip 🚫", "label": "duplicate"}
-            - {"title": "Entries to skip 🚫", "label": "invalid"}
-            - {"title": "Entries to skip 🚫", "label": "wontfix"}
-            - {"title": "Entries to skip 🚫", "label": "no RN"}
             - {"title": "Breaking Changes 💥", "label": "breaking change"}
-            - {"title": "Security updates 👮", "label": "security"}
             - {"title": "New Features 🎉", "label": "enhancement"}
             - {"title": "Bugfixes 🛠", "label": "bug"}
-            - {"title": "Epics 📖", "label": "epic"}
-            - {"title": "Infrastructure ⚙️", "label": "infrastructure"}
-            - {"title": "Silent-live 🤫", "label": "silent live"}
+            - {"title": "Security updates 👮", "label": "security"}
+            - {"title": "Technical debt 🧹", "labels": "tech debt, refactoring"}
             - {"title": "Documentation 📜", "label": "documentation"}
+            - {"title": "Infrastructure ⚙️", "label": "infrastructure"}
+            - {"title": "Epics 📖", "label": "epic"}
+            - {"title": "Silent-live 🤫", "label": "silent live"}
+            - {"title": "Operative 🗂️", "labels": "operative, spike, pointer", "hidden": true}
+            - {"title": "Entries to skip 🚫", "labels": "duplicate, invalid, wontfix, no RN", "hidden": true}
           duplicity-scope: 'none'
           warnings: true
           skip-release-notes-labels: "no RN,duplicate,invalid,wontfix"
@@ -108,7 +124,7 @@ jobs:
           row-format-link-pr: true
           hierarchy: true
 
-      - name: Create Draft Release
+      - name: Create draft release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

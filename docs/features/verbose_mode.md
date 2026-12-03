@@ -3,6 +3,13 @@
 ## Purpose
 Provide detailed debug logging to troubleshoot configuration, data mining boundaries, label resolution, and chapter population decisions. Useful when release notes output is incomplete or unexpected.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [Related Features](#related-features)
+
 ## How It Works
 - Controlled by input `verbose` (default: `false`). Set to `true` to enable debug logs.
 - Also auto-enabled when the GitHub Actions runner sets `RUNNER_DEBUG=1` (e.g., via repository secrets / workflow debug).
@@ -45,5 +52,5 @@ DEBUG CodeRabbit support active: False
 - [Service Chapters](./service_chapters.md) – logs help trace why records appear (or not) in warnings.
 - [Tag Range Selection](./tag_range.md) & [Date Selection](./date_selection.md) – logs display cutoff and release timing decisions.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)
 

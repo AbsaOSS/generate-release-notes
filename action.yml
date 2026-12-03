@@ -177,34 +177,33 @@ branding:
 runs:
   using: 'composite'
   steps:
-    # setup-python is not called: the calling workflow must set up Python 3.11 or newer (checked below)
-    - name: Install Python dependencies
+    # setup-python is not called: the calling workflow puts Python 3.11 or newer on PATH (checked below).
+    # The venv lives under $RUNNER_TEMP and main.py runs with -E, so the caller's workspace, interpreter and
+    # environment stay untouched: nothing is written to $GITHUB_ENV or $GITHUB_PATH.
+    - name: Check Python and create the action's venv
+      id: venv
+      shell: bash
       run: |
-        python_version=$(python --version 2>&1 | grep -oP '\d+\.\d+\.\d+')
-        minimal_required_version="3.11.0"
-        
-        function version { echo "$@" | awk -F. '{ printf("%d%03d%03d\n", $1,$2,$3); }'; }
-        
-        echo "Current Python version: $python_version"
-        echo "Minimal required Python version: $minimal_required_version"
-        
-        if [ $(version $python_version) -lt $(version $minimal_required_version) ]; then
-          echo "Python version is less than $minimal_required_version"
-          exit 1
-        else
-          echo "Python version meets the minimum requirement of $minimal_required_version"
+        unset PIP_TARGET PIP_PREFIX PIP_USER PIP_ROOT PIP_PYTHON PYTHONPATH
+        PY="$(command -v python3 || command -v python || true)"
+        if [ -z "$PY" ] || ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+          echo "::error::generate-release-notes needs Python >= 3.11 on PATH. Add actions/setup-python before this step."; exit 1
         fi
-        
-        python -m venv .venv
-        source .venv/bin/activate
-        pip install -r ${{ github.action_path }}/requirements.txt
-      shell: bash
-
-    - name: Update PYTHONPATH
-      run: |
-        ACTION_ROOT="${{ github.action_path }}"
-        echo PYTHONPATH="${PYTHONPATH}:${ACTION_ROOT}/release_notes_generator" >> $GITHUB_ENV
-      shell: bash
+        VENV="$RUNNER_TEMP/generate-release-notes-venv"
+        IDENTITY='import sys; print(sys.base_prefix, sys.version_info[:3])'
+        WANT="$("$PY" -c "$IDENTITY")"
+        HAVE=""
+        if [ -x "$VENV/bin/python" ]; then
+          HAVE="$("$VENV/bin/python" -c "$IDENTITY" 2>/dev/null || true)"
+        fi
+        if [ "$HAVE" != "$WANT" ]; then
+          rm -rf "$VENV"
+          "$PY" -m venv "$VENV" || { echo "::error::generate-release-notes: '$PY -m venv' failed; install the venv module."; exit 1; }
+        fi
+        "$VENV/bin/pip" install -r "${{ github.action_path }}/requirements.txt"
+        (cd "${{ github.action_path }}" && "$VENV/bin/python" -E -c 'import github, requests, semver, yaml, release_notes_generator') || {
+          echo "::error::generate-release-notes' requirements did not land in $VENV; check the runner's pip configuration for a 'target' or 'prefix' setting that redirects them."; exit 1; }
+        echo "python=$VENV/bin/python" >> "$GITHUB_OUTPUT"
 
     - name: Call Release Notes Generator
       id: release-notes-generator
@@ -236,6 +235,5 @@ runs:
         INPUT_ROW_FORMAT_PR: ${{ inputs.row-format-pr }}
         INPUT_ROW_FORMAT_LINK_PR: ${{ inputs.row-format-link-pr }}
       run: |
-        source .venv/bin/activate
-        python ${{ github.action_path }}/main.py
+        "${{ steps.venv.outputs.python }}" -E "${{ github.action_path }}/main.py"
       shell: bash

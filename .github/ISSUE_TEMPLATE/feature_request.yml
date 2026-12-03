@@ -17,6 +17,17 @@ body:
       required: true
 
   - type: textarea
+    id: what-must-work
+    attributes:
+      label: What Must Work
+      description: A concrete example - the input or situation, and what must come out or happen.
+      placeholder: |
+        A workflow runs the action with `fail-on-violation: true` on a repository with one misnamed file.
+        The step fails and its log names that file.
+    validations:
+      required: true
+
+  - type: textarea
     id: problem
     attributes:
       label: Problem / Opportunity
@@ -29,11 +40,10 @@ body:
     id: acceptance
     attributes:
       label: Acceptance Criteria
-      description: Clear, testable outcomes. Use bullet points.
+      description: Numbered, testable outcomes, each checkable against the code or a page.
       placeholder: |
         1. User can...
-        2. API returns...
-        3. Performance within...
+        2. The action outputs...
     validations:
       required: true
 

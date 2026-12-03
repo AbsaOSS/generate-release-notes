@@ -3,6 +3,13 @@
 ## Purpose
 Customize how individual issue, PR, and hierarchy issue lines are rendered in the release notes. Ensures output matches team conventions without post-processing.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [Related Features](#related-features)
+
 ## How It Works
 - Controlled by inputs:
   - `row-format-hierarchy-issue`
@@ -58,5 +65,5 @@ _Formatting reflects the provided custom templates. Note how issues without a ty
 - [Duplicity Handling](./duplicity_handling.md) – may add icon before formatted line.
 - [Issue Hierarchy Support](./issue_hierarchy_support.md) – hierarchy rows use their own format.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)
 

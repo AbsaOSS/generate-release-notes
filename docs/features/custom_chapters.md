@@ -3,6 +3,21 @@
 ## Purpose
 Define how issues and pull requests are grouped under human-friendly headings in the generated release notes.
 
+## Contents
+
+- [Basics](#basics)
+- [Hidden Chapters](#hidden-chapters)
+- [Normalization Rules](#normalization-rules)
+- [Inclusion Logic](#inclusion-logic)
+- [Deterministic Output](#deterministic-output)
+- [Warnings](#warnings)
+- [Verbose Mode](#verbose-mode)
+- [FAQ](#faq)
+- [Example Output](#example-output)
+- [Conditional Custom Chapter (`catch-open-hierarchy`)](#conditional-custom-chapter-catch-open-hierarchy)
+- [Super Chapters](#super-chapters)
+- [Related Features](#related-features)
+
 ## Basics
 Each chapter entry requires a `title` and either:
 - `label`: (legacy) single label string
@@ -335,4 +350,4 @@ Children within each rendered node are sorted **ascending by issue number**.
 - [Custom Row Formats](./custom_row_formats.md) – adjusts row templates.
 - [Service Chapters](./service_chapters.md) – diagnostics separate from user-defined chapters.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)

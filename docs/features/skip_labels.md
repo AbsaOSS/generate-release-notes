@@ -3,6 +3,13 @@
 ## Purpose
 Exclude all issues and pull requests from release notes chapters population process when they carry one of the configured labels. Keeps internal, noise, or non-user-facing work out of published notes.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [Related Features](#related-features)
+
 ## How It Works
 - Controlled by input `skip-release-notes-labels` (comma‑separated). Default: `skip-release-notes`.
 - If any label on an issue or PR matches the configured list, that record is marked as skipped (`skip=True`).
@@ -53,4 +60,4 @@ https://github.com/org/repo/compare/v1.5.0...v2.0.0
 ## Related Features
 - [Service Chapters](./service_chapters.md) – skipped items don’t appear as warnings.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)
