@@ -128,15 +128,18 @@ python3 main.py
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `test.yml` | every pull request | `Python Quality Gates` (`make all`) and `Offline Integration Tests` on Python 3.11 and 3.14; `Live Integration Tests` on 3.14, skipped on fork PRs |
+| `test.yml` | every pull request | `Python Quality Gates` (`make all`) and `Offline Integration Tests` on Python 3.11 and 3.14; `Live Integration Tests` on 3.14, skipped on fork PRs; then `QA Gate` over them all |
 | `check-pr-requirements.yml` | every pull request but Dependabot's | `PR Requirements`: the rules of [CONTRIBUTING.md](CONTRIBUTING.md) |
 | `check_pr_release_notes.yml` | pull requests to `master` | `check-release-notes`: release notes present and no `TBD` placeholder |
 | `link-check.yml` | pushes to `master`, pull requests | lychee over the changed Markdown files: links and anchors |
 | `release_draft.yml` | manual, from `master` | the tag, the release notes and a draft release ([Release](#release)) |
 | `update_v1_tag.yml` | a published release | moves the `v1` tag to the release's commit |
 | `dependabot.yml` | Dependabot's pull requests | approval and auto-merge |
+| `aquasec-night-scan.yml` | nightly, manual | an Aqua security scan through the organization's reusable workflow and secrets |
 
-- The `master` ruleset requires the `test.yml` jobs, `PR Requirements` and `check-release-notes`.
+- `QA Gate` needs every other `test.yml` job and fails when one fails or is cancelled; a skipped job passes.
+  - Why: it always reports, so the ruleset names one test check, and a new job joins it through `needs`.
+- The `master` ruleset requires `QA Gate`, `PR Requirements` and `check-release-notes`.
   - Dependabot's skip of `PR Requirements` reports success, so its pull requests still merge.
 - `Live Integration Tests` also runs `main.py` against this repository at `v0.2.0` and checks the chapter headers.
 - Every `uses:` is pinned to a full commit SHA, with the version in a trailing comment.
@@ -154,7 +157,7 @@ python3 main.py
 
 ## Release
 
-1. Merge every change of the release into `master` through a pull request, after ``make qa``.
+1. Merge every change of the release into `master` through a pull request, after `make qa`.
 2. Actions → **Draft Release** → **Run workflow** on `master`, with `tag-name` `vX.Y.Z` and `from-tag-name` the
    previous tag → `.github/workflows/release_draft.yml`
    - From the CLI: `gh workflow run release_draft.yml --ref master -f tag-name=vX.Y.Z -f from-tag-name=vX.Y.W`.
@@ -220,7 +223,7 @@ section is their only copy; they follow the
 
 | Check | Where |
 |---|---|
-| Purpose, then Contents listing every other chapter; relative links and anchors resolve; `README.md` reaches every page; no page links a stub; `docs/action.md` and `README.md` list exactly the inputs and outputs of `action.yml` | `tests/docs/test_page_structure.py`, in ``make test` and `make coverage`` |
+| Purpose, then Contents listing every other chapter; relative links and anchors resolve; `README.md` reaches every page; no page links a stub; `docs/action.md` and `README.md` list exactly the inputs and outputs of `action.yml` | `tests/docs/test_page_structure.py`, in `make test` and `make coverage` |
 | external links and their anchors resolve | `.github/workflows/link-check.yml` |
 
 To add a page: put it under `docs/`, give it Purpose and Contents, and link it from `README.md` § Where next.

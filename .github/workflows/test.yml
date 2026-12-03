@@ -181,3 +181,17 @@ jobs:
             echo "❌ Integration test validation failed: ${problems[*]}"
             exit 1
           fi
+
+  # The one check the master ruleset requires: it always runs, passes over a skipped job and fails on a
+  # failed or cancelled one, so every pull request reports it.
+  qa-gate:
+    name: QA Gate
+    needs: [ quality-gates, offline-integration-tests, integration-test-real-api ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any required job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::a required job failed or was cancelled."
+          exit 1
