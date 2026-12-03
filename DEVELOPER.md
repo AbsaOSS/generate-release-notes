@@ -123,12 +123,14 @@ python3 main.py
 - `main.py` runs on the venv's interpreter with `-E`, so a caller's `PYTHONPATH` cannot shadow the venv.
   - Every input reaches it through the run step's `env:`; nothing is written to `$GITHUB_ENV` or `$GITHUB_PATH`.
 - `tests/unit/test_action_yml.py` checks these rules against `action.yml`.
+- `Action Smoke Test` runs the action through `uses: ./` and asserts the venv under `$RUNNER_TEMP`, no `.venv` in the
+  workspace and no `PYTHONPATH` left behind.
 
 ## CI
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `test.yml` | every pull request | `Python Quality Gates` (`make all`) and `Offline Integration Tests` on Python 3.11 and 3.14; `Live Integration Tests` on 3.14, skipped on fork PRs; then `QA Gate` over them all |
+| `test.yml` | every pull request | `Python Quality Gates` (`make all`) and `Offline Integration Tests` on Python 3.11 and 3.14; `Live Integration Tests` on 3.14 and `Action Smoke Test` through `uses: ./`, both skipped on fork PRs; then `QA Gate` over them all |
 | `check-pr-requirements.yml` | every pull request but Dependabot's | `PR Requirements`: the rules of [CONTRIBUTING.md](CONTRIBUTING.md) |
 | `check_pr_release_notes.yml` | pull requests to `master` | `check-release-notes`: release notes present and no `TBD` placeholder |
 | `link-check.yml` | pushes to `master`, pull requests | lychee over the changed Markdown files: links and anchors |
