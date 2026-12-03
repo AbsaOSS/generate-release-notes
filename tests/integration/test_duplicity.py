@@ -307,3 +307,67 @@ def test_duplicity_scope_none_prevents_custom_chapter_duplicates(
     assert "### Client Facing" in actual, "First matching chapter must be rendered"
     assert "### Bugfixes" not in actual, "Second matching chapter must stay empty and not be printed"
     assert "\U0001f514" not in actual, "Duplicity icon must not appear with scope=none"
+
+
+# ---------------------------------------------------------------------------
+# duplicity_scope=none → explicit order and hidden chapters (issue #360)
+# ---------------------------------------------------------------------------
+
+
+def test_duplicity_scope_none_honours_order_and_skips_hidden_chapter(
+    mocker: MockerFixture,
+    patch_env: Callable,
+    mock_github: object,
+    make_issue: Callable[..., Issue],
+    make_pr: Callable[..., PullRequest],
+    make_repo: Callable[..., Repository],
+    make_release: Callable[..., GitRelease],
+) -> None:
+    """With scope=none, the record goes to the first visible chapter in rendered order.
+
+    'order' reverses the YAML order of the two visible chapters, so 'Bugfixes' is rendered first.
+    The hidden chapter sorts before both, receives the record for tracking, and must not block it.
+    """
+    repo = make_repo("org/repo")
+    release = make_release("v0.9.0")
+
+    chapters_yaml = (
+        "- {title: 'Internal', label: bug, hidden: true, order: 5}\n"
+        "- {title: 'Client Facing', label: 'client facing', order: 20}\n"
+        "- {title: 'Bugfixes', label: bug, order: 10}"
+    )
+    i1 = make_issue(1, "closed", ["client facing", "bug"], title="Dual item", user_login="dev1")
+    pr10 = make_pr(10, title="Fix dual", body="Closes #1\n", user_login="dev1")
+
+    data = build_mined_data(
+        repo=repo,
+        issues=[(i1, repo)],
+        pull_requests=[(pr10, repo)],
+        commits=[],
+        release=release,
+        since=datetime(2023, 1, 1),
+    )
+    mocker.patch.object(DataMiner, "check_repository_exists", return_value=True)
+    mocker.patch.object(DataMiner, "mine_data", return_value=data)
+    mocker.patch(
+        "release_notes_generator.record.factory.default_record_factory.get_issues_for_pr",
+        return_value=set(),
+    )
+
+    actual = capture_run(
+        patch_env,
+        {
+            "INPUT_CHAPTERS": chapters_yaml,
+            "INPUT_DUPLICITY_SCOPE": "none",
+            "INPUT_WARNINGS": "true",
+            "INPUT_PRINT_EMPTY_CHAPTERS": "false",
+        },
+    )
+
+    assert actual.count("Dual item") == 1, "Record must appear exactly once with scope=none"
+    assert "### Bugfixes" in actual, "Chapter with the lowest visible order must be rendered"
+    bugfixes_section = actual.split("### Bugfixes")[1].split("###")[0]
+    assert "Dual item" in bugfixes_section, "Record must land in the first visible chapter in rendered order"
+    assert "### Client Facing" not in actual, "Later chapter by order must stay empty and not be printed"
+    assert "### Internal" not in actual, "Hidden chapter must not be printed"
+    assert "\U0001f514" not in actual, "Duplicity icon must not appear with scope=none"
