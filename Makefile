@@ -43,17 +43,17 @@ lint: ## Run Ruff lint, security, and complexity checks.
 types: ## Run the mypy type checker.
 	mypy .
 
-test: ## Run the unit test suite.
-	pytest -v tests/unit
+test: ## Run the unit tests and the page checks.
+	pytest -v tests/unit tests/docs
 
 test-integration: ## Run the offline integration tests (no GitHub token needed).
 	pytest -v tests/integration/ --ignore=tests/integration/live
 
-coverage: ## Run unit tests with the coverage threshold.
-	pytest --cov=. -v tests/unit --cov-fail-under=$(COV_MIN)
+coverage: ## Run the unit tests and the page checks with the coverage threshold.
+	pytest --cov=. -v tests/unit tests/docs --cov-fail-under=$(COV_MIN)
 
 coverage-html: ## Run unit tests with coverage and generate an HTML report.
-	pytest --cov=. -v tests/unit --cov-fail-under=$(COV_MIN) --cov-report=html
+	pytest --cov=. -v tests/unit tests/docs --cov-fail-under=$(COV_MIN) --cov-report=html
 
 audit: ## Audit runtime and development dependencies for known vulnerabilities.
 	pip-audit -r requirements-dev.txt

@@ -3,12 +3,20 @@
 ## Purpose
 Extract structured release note lines from pull request (and issue) descriptions. Provides a predictable, labeled section that is transformed into categorized chapters. Reduces manual curation and enforces consistent formatting.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [Related Features](#related-features)
+
 ## How It Works
+- Reads the issue body first, then each linked PR body; only the first matching section per body is used.
 - Detects the first section in the PR body whose heading/title line matches the configurable regex input `release-notes-title` (default: `[Rr]elease [Nn]otes:`). Only the first match is used; later matches are ignored (first matching section rule).
 - Reads subsequent list lines until a blank line, a new heading, or end of body. Supported bullet markers: `-`, `*`, `+` (mixed usage allowed).
 - Each bullet becomes a release note entry attached to the PR (and, when applicable, its linked issue); formatting of the final output row is controlled separately by Custom Row Formats.
 - If no matching section (or it’s empty after filtering) AND CodeRabbit Integration is enabled, the CodeRabbit summary section may be used as a fallback (see CodeRabbit Integration).
-- Issue ↔ PR linkage is determined both by GitHub closing keywords in PR bodies (e.g. `Fixes #123`) and by API lookups of closing references. See [Issue ↔ PR Linking](../configuration_reference.md#issue--pr-linking).
+- Issue ↔ PR linkage is determined both by GitHub closing keywords in PR bodies (e.g. `Fixes #123`) and by API lookups of closing references. See [Issue ↔ PR Linking](../action.md#issue--pr-linking).
 
 ## Configuration
 ```yaml
@@ -60,4 +68,4 @@ Other commentary...
 - [Duplicity Handling](./duplicity_handling.md) – mark lines appearing in multiple chapters.
 - [Issue Hierarchy Support](./issue_hierarchy_support.md) – presentation when parent/child issues are involved.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)

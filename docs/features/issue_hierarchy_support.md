@@ -3,6 +3,14 @@
 ## Purpose
 Represent issue → sub-issue relationships directly in release notes, aggregating linked sub-issues and their pull requests under hierarchical parents. Gives stakeholders a structured view of larger deliverables.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [`{progress}` Format Token](#progress-format-token)
+- [Related Features](#related-features)
+
 ## How It Works
 - Enabled via input `hierarchy: true` (default: `false`). When disabled, all issues render flat.
 - Parent issues are detected; sub-issues (and nested hierarchy issues) are fetched and ordered by level. Levels indent with two spaces per depth; nested items use list markers (`-`).
@@ -81,5 +89,5 @@ Resulting output (hierarchy issues only — sub-issue rows use `row-format-issue
 - [Duplicity Handling](./duplicity_handling.md) – duplicate hierarchy items can be icon-prefixed if allowed.
 - [Super Chapters](./custom_chapters.md#super-chapters) – hierarchy records split across super chapters when descendants carry different super-chapter labels.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)
 

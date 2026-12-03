@@ -3,6 +3,13 @@
 ## Purpose
 Control whether the same record (issue / PR / hierarchy issue / commit) can appear in multiple chapters and visually mark duplicates. Prevents clutter while still allowing intentional multi-label visibility.
 
+## Contents
+
+- [How It Works](#how-it-works)
+- [Configuration](#configuration)
+- [Example Result](#example-result)
+- [Related Features](#related-features)
+
 ## How It Works
 - Input `duplicity-scope` defines where duplicates are allowed: `none`, `custom`, `service`, `both` (case-insensitive).
 - When a record matches multiple user-defined chapters and scope permits (`custom` or `both`), it can appear more than once.
@@ -54,4 +61,4 @@ Control whether the same record (issue / PR / hierarchy issue / commit) can appe
 - [Skip Labels](./skip_labels.md) – skipped records never produce duplicates.
 - [Release Notes Extraction](./release_notes_extraction.md) – determines which records have change increments.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)

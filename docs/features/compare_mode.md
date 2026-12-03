@@ -5,6 +5,14 @@ Ensure release notes for a maintenance branch contain **only** the changes that 
 to that branch, even when a parallel development branch (`v2.7.x`) is active and produces
 commits in the same timestamp window.
 
+## Contents
+
+- [The Problem Compare Mode Solves](#the-problem-compare-mode-solves)
+- [How Compare Mode Works](#how-compare-mode-works)
+- [Data Flow](#data-flow)
+- [Activation Example](#activation-example)
+- [Related Features](#related-features)
+
 ## The Problem Compare Mode Solves
 
 The default (timestamp) approach asks GitHub: *"give me all commits/PRs since time T".*
@@ -126,7 +134,7 @@ from-tag-name provided?
 
 ---
 
-## Activation
+## Activation Example
 
 ```yaml
 - uses: actions/setup-python@v7
@@ -160,4 +168,4 @@ from-tag-name provided?
 - [Release Notes Extraction](./release_notes_extraction.md) – uses `data.since` for body
   scanning; unaffected by compare mode.
 
-← [Back to Feature Tutorials](../../README.md#feature-tutorials)
+← [Back to the README](../../README.md#where-next)

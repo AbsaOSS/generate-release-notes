@@ -181,3 +181,56 @@ jobs:
             echo "❌ Integration test validation failed: ${problems[*]}"
             exit 1
           fi
+
+  # Runs the action itself through action.yml, as a caller does: the other jobs run main.py directly, so only
+  # this one builds the venv. It then asserts the release notes and that the caller's workspace and environment
+  # are untouched.
+  action-smoke-test:
+    name: Action Smoke Test
+    runs-on: ubuntu-latest
+    # Only run on PRs from same repo (not forks): it reads this repository's issues with the token.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Run the action from this pull request
+        id: release-notes
+        uses: ./
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag-name: 'v1.3.3'
+          from-tag-name: 'v1.3.2'
+          chapters: |
+            - {"title": "New Features 🎉", "label": "enhancement"}
+            - {"title": "Bugfixes 🛠", "label": "bug"}
+
+      - name: Check the output and the caller's environment
+        shell: bash
+        env:
+          RELEASE_NOTES: ${{ steps.release-notes.outputs.release-notes }}
+        run: |
+          test -n "$RELEASE_NOTES" || { echo "::error::the action wrote no release notes"; exit 1; }
+          test -x "$RUNNER_TEMP/generate-release-notes-venv/bin/python" || { echo "::error::no venv under RUNNER_TEMP"; exit 1; }
+          test ! -e .venv || { echo "::error::the action created .venv in the workspace"; exit 1; }
+          test -z "${PYTHONPATH:-}" || { echo "::error::the action left PYTHONPATH set: $PYTHONPATH"; exit 1; }
+
+  # The one check the master ruleset requires: it always runs, passes over a skipped job and fails on a
+  # failed or cancelled one, so every pull request reports it.
+  qa-gate:
+    name: QA Gate
+    needs: [ quality-gates, offline-integration-tests, integration-test-real-api, action-smoke-test ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any required job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::a required job failed or was cancelled."
+          exit 1
