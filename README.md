@@ -1,7 +1,7 @@
-# Release Notes Scrapper Action
+# Release Notes Scraper Action
 
 [![Version](https://img.shields.io/github/v/release/AbsaOSS/generate-release-notes)](https://github.com/AbsaOSS/generate-release-notes/releases)
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Release%20Notes%20Scrapper-blue)](https://github.com/marketplace/actions/release-notes-scrapper)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Release%20Notes%20Scraper-blue)](https://github.com/marketplace/actions/release-notes-scraper)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 ## Purpose
