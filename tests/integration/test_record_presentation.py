@@ -273,6 +273,10 @@ def test_hierarchy_parent_sub_issue_rendering(
     # Parent should appear only once as top-level record (not duplicated as standalone)
     assert actual.count("Epic feature") == 1, "Parent must appear exactly once"
 
+    # Default row-format-hierarchy-issue includes {progress}: both direct sub-issues are closed
+    parent_line = next(line for line in actual.splitlines() if "Epic feature" in line)
+    assert parent_line.endswith("2/2 done"), "Default hierarchy row format must render {progress}"
+
 
 # ---------------------------------------------------------------------------
 # custom row format for PRs

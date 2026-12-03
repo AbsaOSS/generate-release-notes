@@ -17,7 +17,7 @@ Customize how individual issue, PR, and hierarchy issue lines are rendered in th
   - If both `{developers}` and `{pull-requests}` are empty → the entire `developed by {developers} in {pull-requests}` phrase is omitted
   - Note: Other placeholders (`{number}`, `{title}`, `{author}`) do not trigger suppression and are replaced with empty strings if missing
 - Available placeholders:
-  - Hierarchy issue rows: `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`
+  - Hierarchy issue rows: `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`, `{progress}`
   - Issue rows: `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`, `{pull-requests}`
   - PR rows: `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`
 - Duplicity icon (if triggered) is prefixed before the formatted row.
@@ -37,7 +37,7 @@ Customize how individual issue, PR, and hierarchy issue lines are rendered in th
     tag-name: "v4.0.0"
     chapters: |
       - {"title": "Features", "label": "feature"}
-    row-format-hierarchy-issue: "{type}: _{title}_ {number}"
+    row-format-hierarchy-issue: "{type}: _{title}_ {number} {progress}"
     row-format-issue: "{type}: {number} _{title}_ developed by {developers} in {pull-requests}"
     row-format-pr: "{number} _{title}_ developed by {developers}"
     row-format-link-pr: true  # include PR: prefix when issue not linked
