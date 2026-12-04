@@ -6,16 +6,19 @@ Control whether the same record (issue / PR / hierarchy issue / commit) can appe
 ## How It Works
 - Input `duplicity-scope` defines where duplicates are allowed: `none`, `custom`, `service`, `both` (case-insensitive).
 - When a record matches multiple user-defined chapters and scope permits (`custom` or `both`), it can appear more than once.
+- When scope does not permit custom duplicates (`none` or `service`), the record is placed only into the **first** matching visible custom chapter in rendered order (explicit `order` first, then YAML order).
+- Hidden custom chapters never count as an occurrence: they still track the record but do not block it from a visible chapter.
+- [Super chapters](./custom_chapters.md#super-chapters) are a separate grouping layer and are not limited by `duplicity-scope`: a record placed in one regular chapter is still shown under every super chapter its labels match.
 - Service Chapters obey the same rule: duplicates allowed only if scope includes `service` or `both`.
 - A duplicate (present in >1 chapter) is prefixed by the single-character icon from `duplicity-icon` (default: 🔔) when rendered.
-- If duplicates are disallowed for a given group, additional occurrences are skipped silently (no placeholder or warning).
+- If duplicates are disallowed for a given group, additional occurrences are skipped silently (no placeholder or warning). With `verbose: true`, each skipped custom chapter occurrence is logged at DEBUG level.
 
 ### Choosing `duplicity-scope`
 | Value | Custom Chapters Duplicates | Service Chapters Duplicates | Icon Applied (if >1 appearance) | Typical Use Case |
 |-------|----------------------------|------------------------------|---------------------------------|------------------|
-| `none` | No | No | Never (only single appearance) | Strict single-source classification |
+| `none` | No (first matching chapter only) | No | Never (only single appearance) | Strict single-source classification |
 | `custom` | Yes | No | Yes (in custom) | Emphasize multi-label themes; keep diagnostics lean |
-| `service` | No | Yes | Yes (in service) | Observe all diagnostic contexts; keep user chapters clean |
+| `service` | No (first matching chapter only) | Yes | Yes (in service) | Observe all diagnostic contexts; keep user chapters clean |
 | `both` | Yes | Yes | Yes | Maximum visibility across all chapter types |
 
 ## Configuration

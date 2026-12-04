@@ -37,7 +37,7 @@ Hidden chapters allow you to define chapters that process records normally but a
 When a chapter has `hidden: true`:
 - **Processing**: Records ARE assigned to the chapter during population
 - **Tracking**: Records in hidden chapters ARE tracked in internal lists
-- **Duplicity Detection**: Hidden chapters do NOT count toward duplicity (no 🔔 icon contribution)
+- **Duplicity Detection**: Hidden chapters do NOT count toward duplicity (no 🔔 icon contribution) and never block a record from a visible chapter, even with `duplicity-scope: none`
 - **Output**: Hidden chapters are completely excluded from output rendering
 - **Empty Chapter Setting**: `print-empty-chapters` has no effect on hidden chapters (always excluded)
 
@@ -54,7 +54,7 @@ chapters: |
 
 **Duplicity Behavior:**
 - Record in 1 visible + 1 hidden chapter → duplicity count = 1 (no icon)
-- Record in 2 visible + 1 hidden chapter → duplicity count = 2 (🔔 icon appears)
+- Record in 2 visible + 1 hidden chapter → duplicity count = 2 (🔔 icon appears) when `duplicity-scope` is `custom` or `both`; with `none` or `service` it is rendered only in the first visible custom chapter (no icon)
 - Record in 0 visible + 2 hidden chapters → not visible in custom chapters (may appear in service chapters)
 
 ### Validation
@@ -84,7 +84,11 @@ With `verbose: true`, additional debug logging shows:
 6. Invalid types (non-string/non-list) cause chapter skip with a warning.
 
 ## Inclusion Logic
-A record is added to a chapter if its label set intersects the chapter’s normalized label set. Direct commits are ignored (they have no labels). A record can appear in multiple chapters; intra-chapter duplication is always suppressed.
+A record is added to a chapter if its label set intersects the chapter’s normalized label set. Direct commits are ignored (they have no labels). Intra-chapter duplication is always suppressed.
+
+Whether a record can appear in multiple visible chapters is governed by `duplicity-scope`:
+- `custom` or `both` (default): the record is added to every matching chapter.
+- `none` or `service`: the record is added only to the **first** matching visible chapter in rendered order (see [Deterministic Output](#deterministic-output)). Hidden chapters still receive the record for tracking.
 
 **Exception — Conditional Custom Chapters:** when `hierarchy: true` and a `catch-open-hierarchy` chapter is defined, all open `HierarchyIssueRecord` parents are routed directly to that chapter _before_ label matching is attempted (subject to the optional label filter on the COH chapter). Label intersection does not apply for that routing decision.
 
@@ -123,7 +127,7 @@ Set `verbose: true` to log normalized label sets at DEBUG level.
 
 ## FAQ
 **Q: Does `duplicity-scope` stop a record appearing in multiple custom chapters?**  
-A: No. Cross-chapter duplication is always allowed; only intra-chapter duplication is suppressed.
+A: Yes, when it is `none` or `service`. The record is then placed only into the first matching visible chapter in rendered order. With `custom` or `both` (default) it appears in every matching chapter. Intra-chapter duplication is always suppressed.
 
 **Q: Are labels case-normalized?**  
 A: No. Matching is case-sensitive and uses the labels as returned by GitHub.
@@ -135,7 +139,7 @@ Provide multiple entries with the same `title` (legacy style) or just list them 
 Empty tokens are discarded; the chapter remains valid if at least one non-empty token exists.
 
 **Q: Do hidden chapters affect duplicity detection?**  
-A: No. Hidden chapters process records but don't increment the chapter presence counter, so they don't contribute to duplicity icons.
+A: No. Hidden chapters process records but don't increment the chapter presence counter, so they don't contribute to duplicity icons and don't prevent a record from appearing in a visible chapter.
 
 **Q: Can I use hidden chapters for draft releases?**  
 A: Yes! Mark chapters as `hidden: true` to track changes without showing them in published notes. Switch to `hidden: false` when ready to publish.

@@ -26,7 +26,7 @@ This page lists all action inputs and outputs with defaults. Grouped for readabi
 | `coderabbit-support-active` | No | `false` | Enable CodeRabbit fallback when manual notes absent. |
 | `coderabbit-release-notes-title` | No | `Summary by CodeRabbit` | Regex for CodeRabbit summary header. |
 | `coderabbit-summary-ignore-groups` | No | "" | Comma or newline list of group names to discard from CodeRabbit summary. |
-| `row-format-hierarchy-issue` | No | `{type}: _{title}_ {number}` | Template for hierarchy (parent) issue rows. |
+| `row-format-hierarchy-issue` | No | `{type}: _{title}_ {number} {progress}` | Template for hierarchy (parent) issue rows. |
 | `row-format-issue` | No | `{type}: {number} _{title}_ developed by {developers} in {pull-requests}` | Template for issue rows. |
 | `row-format-pr` | No | `{number} _{title}_ developed by {developers}` | Template for PR rows. |
 | `row-format-link-pr` | No | `true` | If true adds `PR:` prefix when a PR is listed without an issue. |
@@ -40,7 +40,7 @@ This page lists all action inputs and outputs with defaults. Grouped for readabi
 |---------|--------------|
 | Issue | `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`, `{pull-requests}` |
 | PR | `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}` |
-| Hierarchy Issue | `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}` |
+| Hierarchy Issue | `{type}`, `{number}`, `{title}`, `{author}`, `{assignees}`, `{developers}`, `{progress}` |
 
 Placeholders are case-insensitive; unknown placeholders are removed silently.
 
@@ -66,12 +66,12 @@ Resulting chapter headings are unique by title; label sets aggregate across repe
 - `label` vs `labels` precedence: if both exist, `labels` is used and a warning logged once.
 - Multi-label tokens may be separated by commas.
 - Empty or invalid label definitions skip the chapter with a warning (do not abort generation).
-- A record may appear in multiple chapters (cross-chapter duplication always allowed, independent of `duplicity-scope`). Intra-chapter duplicates are suppressed.
+- A record may appear in multiple chapters only when `duplicity-scope` is `custom` or `both` (default). With `none` or `service` it is placed only into the first matching visible chapter in rendered order. Intra-chapter duplicates are always suppressed.
 - Ordering: Chapters rendered in order of first appearance of each unique title.
 - When verbose mode is enabled, normalized label sets are logged at DEBUG level.
 - **Hidden chapters**: Chapters with `hidden: true` are processed normally (records assigned and tracked) but:
   - Are excluded from final output rendering
-  - Do NOT count toward duplicity detection (no 🔔 icon contribution)
+  - Do NOT count toward duplicity detection (no 🔔 icon contribution) and never block a record from a visible chapter
   - Are always omitted regardless of `print-empty-chapters` setting
 
 ### Conditional Custom Chapters (`catch-open-hierarchy`)
