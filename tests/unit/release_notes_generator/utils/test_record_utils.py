@@ -87,9 +87,6 @@ def test_format_row_suppresses_fragments_for_empty_values(template, overrides, e
     assert format_row_with_suppression(template, _values(**overrides)) == expected
 
 
-# --- values are inserted literally (#371) ---
-
-
 @pytest.mark.parametrize(
     "title",
     [
