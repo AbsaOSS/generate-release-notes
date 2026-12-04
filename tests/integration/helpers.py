@@ -66,18 +66,23 @@ def capture_run(patch_env: Callable, overrides: dict[str, str] | None = None) ->
             os.environ["GITHUB_OUTPUT"] = previous_github_output
         Path(tmp_path).unlink(missing_ok=True)
 
-    # Parse the GitHub Actions output format: "name<<EOF\nvalue\nEOF\n"
-    lines = raw.splitlines()
+    # Parse the GitHub Actions output format: "name<<DELIMITER\nvalue\nDELIMITER\n".
+    # The delimiter is random per output, so read it from the header line.
+    header_prefix = "release-notes<<"
     notes_lines: list[str] = []
-    inside = False
-    for line in lines:
-        if line == "release-notes<<EOF":
-            inside = True
+    delimiter: str | None = None
+    closed = False
+    for line in raw.splitlines():
+        if delimiter is None:
+            if line.startswith(header_prefix):
+                delimiter = line.removeprefix(header_prefix)
             continue
-        if line == "EOF" and inside:
+        if line == delimiter:
+            closed = True
             break
-        if inside:
-            notes_lines.append(line)
+        notes_lines.append(line)
+    if not closed:
+        raise AssertionError("GITHUB_OUTPUT has no complete release-notes output:\n{}".format(raw))
     return "\n".join(notes_lines)
 
 
