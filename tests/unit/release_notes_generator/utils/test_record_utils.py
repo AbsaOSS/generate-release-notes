@@ -22,6 +22,7 @@ import pytest
 from release_notes_generator.utils.record_utils import format_row_with_suppression
 
 ROW_FMT = "{type}: {number} _{title}_"
+DEVELOPED_FMT = "{number} _{title}_ developed by {developers} in {pull-requests}"
 
 
 def _values(**overrides) -> dict:
@@ -30,54 +31,63 @@ def _values(**overrides) -> dict:
     return values
 
 
-# format_row_with_suppression - basic behaviour
+# --- basic behaviour ---
 
 
-def test_format_row_fills_all_placeholders():
-    assert format_row_with_suppression(ROW_FMT, _values()) == "Bug: #1 _Plain title_"
+@pytest.mark.parametrize(
+    "template, values, expected",
+    [
+        pytest.param(ROW_FMT, _values(), "Bug: #1 _Plain title_", id="all-placeholders-filled"),
+        pytest.param("{Type}: {NUMBER} _{Title}_", _values(), "Bug: #1 _Plain title_", id="case-insensitive"),
+        pytest.param("{number} {unknown}", _values(), "#1 {unknown}", id="unknown-placeholder-untouched"),
+        pytest.param("  {number}   _{title}_ ", {}, "{number} _{title}_", id="empty-values"),
+        pytest.param("{type}:   {number}\n_{title}_", _values(), "Bug: #1 _Plain title_", id="whitespace-collapsed"),
+    ],
+)
+def test_format_row_basic_behaviour(template, values, expected):
+    """Placeholders are filled from the values and whitespace runs are collapsed."""
+    assert format_row_with_suppression(template, values) == expected
 
 
-def test_format_row_placeholders_are_case_insensitive():
-    assert format_row_with_suppression("{Type}: {NUMBER} _{Title}_", _values()) == "Bug: #1 _Plain title_"
+# --- suppression of fragments for empty values ---
 
 
-def test_format_row_unknown_placeholder_is_left_untouched():
-    assert format_row_with_suppression("{number} {unknown}", _values()) == "#1 {unknown}"
+@pytest.mark.parametrize(
+    "template, overrides, expected",
+    [
+        pytest.param(ROW_FMT, {"type": ""}, "#1 _Plain title_", id="empty-type"),
+        pytest.param(
+            "{number} _{title}_ assigned to {assignees}",
+            {"assignees": ""},
+            "#1 _Plain title_",
+            id="empty-assignees",
+        ),
+        pytest.param(
+            DEVELOPED_FMT,
+            {"developers": "", "pull-requests": ""},
+            "#1 _Plain title_",
+            id="empty-developers-and-pull-requests",
+        ),
+        pytest.param(
+            DEVELOPED_FMT,
+            {"developers": "@dev", "pull-requests": ""},
+            "#1 _Plain title_ developed by @dev",
+            id="empty-pull-requests-only",
+        ),
+        pytest.param(
+            "{number} _{title}_ assigned to {assignees}",
+            {"title": "Explain {assignees}", "assignees": ""},
+            "#1 _Explain {assignees}_",
+            id="placeholder-in-value-kept",
+        ),
+    ],
+)
+def test_format_row_suppresses_fragments_for_empty_values(template, overrides, expected):
+    """Fragments of empty values are removed from the template, never from inserted values."""
+    assert format_row_with_suppression(template, _values(**overrides)) == expected
 
 
-def test_format_row_empty_values_returns_collapsed_template():
-    assert format_row_with_suppression("  {number}   _{title}_ ", {}) == "{number} _{title}_"
-
-
-def test_format_row_collapses_whitespace():
-    assert format_row_with_suppression("{type}:   {number}\n_{title}_", _values()) == "Bug: #1 _Plain title_"
-
-
-# format_row_with_suppression - suppression of fragments for empty values
-
-
-def test_format_row_suppresses_empty_type_prefix():
-    assert format_row_with_suppression(ROW_FMT, _values(type="")) == "#1 _Plain title_"
-
-
-def test_format_row_suppresses_empty_assignees_fragment():
-    template = "{number} _{title}_ assigned to {assignees}"
-    assert format_row_with_suppression(template, _values(assignees="")) == "#1 _Plain title_"
-
-
-def test_format_row_suppresses_empty_developers_and_pull_requests_fragment():
-    template = "{number} _{title}_ developed by {developers} in {pull-requests}"
-    result = format_row_with_suppression(template, _values(developers="", **{"pull-requests": ""}))
-    assert result == "#1 _Plain title_"
-
-
-def test_format_row_suppresses_only_empty_pull_requests_fragment():
-    template = "{number} _{title}_ developed by {developers} in {pull-requests}"
-    result = format_row_with_suppression(template, _values(developers="@dev", **{"pull-requests": ""}))
-    assert result == "#1 _Plain title_ developed by @dev"
-
-
-# format_row_with_suppression - values are inserted literally (#371)
+# --- values are inserted literally (#371) ---
 
 
 @pytest.mark.parametrize(
@@ -95,11 +105,13 @@ def test_format_row_suppresses_only_empty_pull_requests_fragment():
     ],
 )
 def test_format_row_inserts_backslash_title_literally(title):
+    """A backslash in the title is not read as a regex escape."""
     assert format_row_with_suppression(ROW_FMT, _values(title=title)) == f"Bug: #1 _{title}_"
 
 
 @pytest.mark.parametrize("key", ["type", "author", "assignees", "developers", "pull-requests"])
 def test_format_row_inserts_backslash_in_any_field_literally(key):
+    """A backslash in any other field is inserted as written."""
     template = "{type} {number} {author} {assignees} {developers} {pull-requests}"
     values = {
         "type": "Bug",
@@ -125,13 +137,8 @@ def test_format_row_inserts_backslash_in_any_field_literally(key):
     ],
 )
 def test_format_row_does_not_expand_placeholders_inside_values(title):
+    """A placeholder name inside a value stays as text."""
     template = "{number} _{title}_ assigned to {assignees} developed by {developers}"
     values = {"number": "#1", "title": title, "assignees": "@alice", "developers": "@bob"}
     expected = f"#1 _{title}_ assigned to @alice developed by @bob"
     assert format_row_with_suppression(template, values) == expected
-
-
-def test_format_row_placeholder_in_value_kept_when_that_key_is_suppressed():
-    template = "{number} _{title}_ assigned to {assignees}"
-    values = {"number": "#1", "title": "Explain {assignees}", "assignees": ""}
-    assert format_row_with_suppression(template, values) == "#1 _Explain {assignees}_"
