@@ -1,4 +1,4 @@
 requests==2.34.2
-PyYAML==6.0.4
-semver==3.2.1
+PyYAML==6.0.5
+semver==3.2.2
 PyGithub==2.11.0
