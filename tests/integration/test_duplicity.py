@@ -30,6 +30,7 @@ from github.PullRequest import PullRequest
 from github.Repository import Repository
 
 from release_notes_generator.data.miner import DataMiner
+from release_notes_generator.utils.constants import MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES
 from tests.integration.helpers import build_mined_data, capture_run
 
 
@@ -94,6 +95,7 @@ def test_duplicity_scope_both_shows_icon_in_two_chapters(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("custom_title", ["Alpha", MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES])
 @pytest.mark.parametrize("scope", ["both", "service"])
 def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
     mocker: MockerFixture,
@@ -104,8 +106,9 @@ def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
     make_repo: Callable[..., Repository],
     make_release: Callable[..., GitRelease],
     scope: str,
+    custom_title: str,
 ) -> None:
-    """A record in one custom and one service chapter has the icon only in the service chapter."""
+    """The icon is only in the service chapter, even when the custom chapter has the same title."""
     repo = make_repo("org/repo")
     i1 = make_issue(1, "open", ["alpha"], title="Cross item", user_login="dev1")
     pr10 = make_pr(10, title="Fix cross", body="Closes #1\n", user_login="dev1")
@@ -128,14 +131,20 @@ def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
     actual = capture_run(
         patch_env,
         {
-            "INPUT_CHAPTERS": "- {title: 'Alpha', label: alpha}",
+            "INPUT_CHAPTERS": f'- {{title: "{custom_title}", label: alpha}}',
             "INPUT_DUPLICITY_SCOPE": scope,
             "INPUT_WARNINGS": "true",
         },
     )
 
-    rows = [line for line in actual.splitlines() if "Cross item" in line]
-    assert [row.startswith("- \U0001f514 ") for row in rows] == [False, True]
+    # (chapter title, has icon) of each occurrence, in the rendered order
+    occurrences = [
+        (section.splitlines()[0], line.startswith("- \U0001f514 "))
+        for section in f"\n{actual}".split("\n### ")[1:]
+        for line in section.splitlines()[1:]
+        if "Cross item" in line
+    ]
+    assert occurrences == [(custom_title, False), (MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES, True)]
 
 
 # ---------------------------------------------------------------------------

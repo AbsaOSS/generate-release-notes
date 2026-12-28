@@ -12,6 +12,7 @@ Control whether the same record (issue / PR / hierarchy issue / commit) can appe
 - Service Chapters obey the same rule: duplicates allowed only if scope includes `service` or `both`.
 - The first visible occurrence of a record is rendered without an icon. The second and every later occurrence is a duplicate and is prefixed by the single-character icon from `duplicity-icon` (default: 🔔).
 - Occurrences are counted in the rendered order: custom chapters first, then Service Chapters (see `service-chapter-order`). Hidden custom and hidden service chapters are not counted.
+- Repeating a regular chapter under several super chapters (or Uncategorized) does not count as another occurrence: a record keeps the same icon state in every copy of that chapter.
 - If duplicates are disallowed for a given group, additional occurrences are skipped silently (no placeholder or warning). With `verbose: true`, each skipped custom chapter occurrence is logged at DEBUG level.
 
 ### Choosing `duplicity-scope`
