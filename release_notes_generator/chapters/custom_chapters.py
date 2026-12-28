@@ -296,9 +296,17 @@ class CustomChapters(BaseChapters):
             if super_labels and isinstance(record, HierarchyIssueRecord):
                 if not record.has_matching_labels(super_labels):
                     continue
-                filtered_rows[rid] = record.to_chapter_row(add_into_chapters=False, label_filter=super_labels)
+                filtered_rows[rid] = record.to_chapter_row(
+                    add_into_chapters=False,
+                    label_filter=super_labels,
+                    first_occurrence=record.is_first_presence(chapter.title),
+                )
             elif exclude_labels and isinstance(record, HierarchyIssueRecord):
-                filtered_rows[rid] = record.to_chapter_row(add_into_chapters=False, exclude_labels=exclude_labels)
+                filtered_rows[rid] = record.to_chapter_row(
+                    add_into_chapters=False,
+                    exclude_labels=exclude_labels,
+                    first_occurrence=record.is_first_presence(chapter.title),
+                )
             else:
                 filtered_rows[rid] = row
         chapter.rows = filtered_rows

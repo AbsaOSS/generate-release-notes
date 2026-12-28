@@ -152,11 +152,11 @@ http://example.com/changelog
 """
 
 RELEASE_NOTES_DATA_HIERARCHY_NO_LABELS_NO_TYPE = """### Closed Issues without User Defined Labels ⚠️
-- 🔔 [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
+- [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
   - Solo issue release note
 
 ### Closed Issues without Pull Request ⚠️
-- [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
+- 🔔 [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
   - Solo issue release note
 
 ### Merged PRs without Issue and User Defined Labels ⚠️
@@ -683,10 +683,10 @@ http://example.com/changelog
 """
 
 RELEASE_NOTES_DATA_SERVICE_CHAPTERS_CLOSED_ISSUE_NO_PR_NO_USER_LABELS = """### Closed Issues without User Defined Labels ⚠️
-- 🔔 [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
+- [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
 
 ### Closed Issues without Pull Request ⚠️
-- [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
+- 🔔 [#121](https://github.com/org/repo/issues/121) _Fix the bug_ developed by @user
 
 #### Full Changelog
 http://example.com/changelog

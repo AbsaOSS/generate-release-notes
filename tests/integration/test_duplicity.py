@@ -21,6 +21,7 @@ Covers: scope=both, scope=none, scope=custom, scope=service.
 from collections.abc import Callable
 from datetime import datetime
 
+import pytest
 from pytest_mock import MockerFixture
 
 from github.GitRelease import GitRelease
@@ -83,8 +84,58 @@ def test_duplicity_scope_both_shows_icon_in_two_chapters(
     assert "Dual item" in alpha_section, "Record must appear in Alpha chapter"
     assert "Dual item" in beta_section, "Record must appear in Beta chapter"
 
-    # At least one occurrence must carry the duplicity icon
-    assert "\U0001f514" in actual, "Duplicity icon must appear for the duplicate entry"
+    # Only the second occurrence is a duplicate
+    assert "\U0001f514" not in alpha_section, "First occurrence must not carry the duplicity icon"
+    assert "- \U0001f514 [#1]" in beta_section, "Second occurrence must carry the duplicity icon"
+
+
+# ---------------------------------------------------------------------------
+# duplicity across custom and service chapters (issue #375)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("scope", ["both", "service"])
+def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
+    mocker: MockerFixture,
+    patch_env: Callable,
+    mock_github: object,
+    make_issue: Callable[..., Issue],
+    make_pr: Callable[..., PullRequest],
+    make_repo: Callable[..., Repository],
+    make_release: Callable[..., GitRelease],
+    scope: str,
+) -> None:
+    """A record in one custom and one service chapter has the icon only in the service chapter."""
+    repo = make_repo("org/repo")
+    i1 = make_issue(1, "open", ["alpha"], title="Cross item", user_login="dev1")
+    pr10 = make_pr(10, title="Fix cross", body="Closes #1\n", user_login="dev1")
+
+    data = build_mined_data(
+        repo=repo,
+        issues=[(i1, repo)],
+        pull_requests=[(pr10, repo)],
+        commits=[],
+        release=make_release("v0.9.0"),
+        since=datetime(2023, 1, 1),
+    )
+    mocker.patch.object(DataMiner, "check_repository_exists", return_value=True)
+    mocker.patch.object(DataMiner, "mine_data", return_value=data)
+    mocker.patch(
+        "release_notes_generator.record.factory.default_record_factory.get_issues_for_pr",
+        return_value=set(),
+    )
+
+    actual = capture_run(
+        patch_env,
+        {
+            "INPUT_CHAPTERS": "- {title: 'Alpha', label: alpha}",
+            "INPUT_DUPLICITY_SCOPE": scope,
+            "INPUT_WARNINGS": "true",
+        },
+    )
+
+    rows = [line for line in actual.splitlines() if "Cross item" in line]
+    assert [row.startswith("- \U0001f514 ") for row in rows] == [False, True]
 
 
 # ---------------------------------------------------------------------------

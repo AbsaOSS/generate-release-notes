@@ -171,6 +171,35 @@ def test_to_string_with_hidden_chapter_not_in_results(pull_request_record_merged
     assert MERGED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS in result
 
 
+# to_string - duplicity icon
+
+
+@pytest.mark.parametrize(
+    "chapter_order, hidden_chapters, expected_icons",
+    [
+        (None, [], [False, True]),
+        ([CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS, CLOSED_ISSUES_WITHOUT_PULL_REQUESTS], [], [False, True]),
+        ([CLOSED_ISSUES_WITHOUT_PULL_REQUESTS, CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS], [], [False, True]),
+        (None, [CLOSED_ISSUES_WITHOUT_PULL_REQUESTS], [False]),
+        (None, [CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS], [False]),
+    ],
+)
+def test_to_string_duplicity_icon_from_second_rendered_occurrence(
+    record_with_issue_closed_no_pull, chapter_order, hidden_chapters, expected_icons
+):
+    """The first rendered occurrence has no icon in any chapter order, and hidden chapters are not counted."""
+    service_chapters = ServiceChapters(
+        user_defined_labels=["bug", "enhancement"],
+        hidden_chapters=hidden_chapters,
+        chapter_order=chapter_order,
+    )
+    service_chapters.populate({1: record_with_issue_closed_no_pull})
+
+    rows = [line for line in service_chapters.to_string().splitlines() if "[#121]" in line]
+
+    assert [row.startswith("- 🔔 ") for row in rows] == expected_icons
+
+
 # to_string with custom chapter order
 
 

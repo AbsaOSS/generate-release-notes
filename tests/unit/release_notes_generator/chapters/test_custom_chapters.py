@@ -25,7 +25,7 @@ from release_notes_generator.model.record.commit_record import CommitRecord
 from release_notes_generator.model.record.record import Record
 from release_notes_generator.utils.enums import DuplicityScopeEnum
 from release_notes_generator.action_inputs import ActionInputs
-from tests.unit.conftest import make_super_chapters_cc
+from tests.unit.conftest import make_closed_sub_hierarchy_record_with_pr, make_super_chapters_cc
 
 
 @pytest.fixture
@@ -991,7 +991,7 @@ def hierarchy_record_stub(mocker):
         def developers(self):
             return []
 
-        def to_chapter_row(self, add_into_chapters=True, label_filter=None, exclude_labels=None):
+        def to_chapter_row(self, add_into_chapters=True, label_filter=None, exclude_labels=None, first_occurrence=False):
             return f"{self._rid} row"
 
         def contains_change_increment(self):
@@ -1552,7 +1552,7 @@ def hierarchy_with_sub_issues_stub(mocker):
         def developers(self):
             return []
 
-        def to_chapter_row(self, add_into_chapters=True, label_filter=None, exclude_labels=None):
+        def to_chapter_row(self, add_into_chapters=True, label_filter=None, exclude_labels=None, first_occurrence=False):
             row = f"{self._rid} row"
             for stub in self._sub_stubs:
                 if label_filter and not any(lbl in label_filter for lbl in stub.labels):
@@ -1779,7 +1779,7 @@ def test_sc_combo_c3b_three_level_hierarchy_split(mocker, hierarchy_with_sub_iss
         sub_issue_stubs=[SI("org/repo#2", ["security", "scope:security", "enhancement"])],
     )
     # Override to_chapter_row and helper methods so Feature renders correctly
-    def epic_to_chapter_row(add_into_chapters=True, label_filter=None, exclude_labels=None):
+    def epic_to_chapter_row(add_into_chapters=True, label_filter=None, exclude_labels=None, first_occurrence=False):
         row = f"org/repo#1 row"
         sub_row = feature.to_chapter_row(
             add_into_chapters=add_into_chapters, label_filter=label_filter, exclude_labels=exclude_labels
@@ -2040,6 +2040,25 @@ def test_render_chapter_for_ids_hierarchy_record_no_matching_labels_skipped(mock
     # The record must NOT appear in Security section because has_matching_labels returned False
     security_section = output.split("## Security")[1].split("## ")[0] if "## Security" in output else ""
     assert "hi_row" not in security_section
+
+
+@pytest.mark.parametrize("super_label", ["alpha", "unrelated"])
+def test_super_chapter_hierarchy_duplicity_icon_from_second_occurrence(
+    mocker, patch_hierarchy_action_inputs, super_label
+):
+    """Re-rendered hierarchy rows keep the first occurrence without icon, both in a super chapter and Uncategorized."""
+    cc = make_super_chapters_cc(
+        mocker,
+        [{"title": "First", "labels": "alpha"}, {"title": "Second", "labels": "beta"}],
+        [{"title": "Super", "labels": [super_label]}],
+        print_empty=False,
+    )
+    record = make_closed_sub_hierarchy_record_with_pr(mocker, number=300, issue_labels=["alpha", "beta"])
+    cc.populate({"org/repo#300": record})
+
+    rows = [line for line in cc.to_string().splitlines() if "#300" in line]
+
+    assert [row.startswith("- 🔔 ") for row in rows] == [False, True]
 
 
 # --- _enforce_coh_constraint via from_yaml_array ---
