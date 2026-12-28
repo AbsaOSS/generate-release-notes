@@ -76,7 +76,7 @@ https://github.com/org/repo/compare/v1.1.0...v1.2.0
 
 **That’s it** — the Action will:
 
-1. Fetch all closed issues and PRs from latest till now.
+1. Fetch all closed issues and merged PRs from latest till now.
 2. Categorize them by labels.
 3. Extract release note text and contributors.
 4. Output a Markdown section ready for publishing.

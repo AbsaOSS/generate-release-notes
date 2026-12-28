@@ -40,6 +40,7 @@ from release_notes_generator.model.record.issue_record import IssueRecord
 from release_notes_generator.model.record.pull_request_record import PullRequestRecord
 from release_notes_generator.utils.decorators import safe_call_decorator
 from release_notes_generator.utils.github_rate_limiter import GithubRateLimiter
+from release_notes_generator.utils.pull_request_utils import is_closed_without_merge
 from release_notes_generator.utils.record_utils import get_commit_subject, get_id, parse_issue_id
 
 # GitHub PR references: merge/squash markers and bare #N from rebase-merge commits
@@ -103,7 +104,7 @@ class DataMiner:
 
         Logic:
           - Fetch commits between from_tag and to_tag using repo.compare().
-          - Extract PR numbers from commit messages and fetch those PRs.
+          - Extract PR numbers from commit messages and fetch those PRs, ignoring PRs closed without merge.
           - Filter out commits that already have a PR reference to avoid duplication.
         """
         from_tag = ActionInputs.get_from_tag_name()
@@ -150,10 +151,16 @@ class DataMiner:
         logger.debug("Compare mode: PR number(s) extracted from commit subjects: %s", sorted(pr_numbers))
         pulls: dict[PullRequest, Repository] = {}
         pr_commit_shas: set[str] = set()
+        unmerged_pr_numbers: set[int] = set()
+        not_found_numbers: set[int] = set()
         for number in sorted(pr_numbers):
-            pr = self._safe_call(lambda n=number: self._get_pull_ignoring_not_found(repo, n))()
+            pr = self._safe_call(lambda n=number: self._get_pull_ignoring_not_found(repo, n, not_found_numbers))()
             if pr is None:
                 logger.debug("Compare mode: PR #%d could not be fetched; skipping.", number)
+                continue
+            if is_closed_without_merge(pr):
+                logger.debug("Compare mode: PR #%d was closed without merge; skipping.", number)
+                unmerged_pr_numbers.add(number)
                 continue
             self._register_pr_commit_shas(pr, pulls, pr_commit_shas, data.home_repository)
 
@@ -165,8 +172,10 @@ class DataMiner:
             if commit.sha in pr_commit_shas:
                 logger.debug("Compare mode: commit %s ('%s') excluded, matched PR commit SHA.", commit.sha, subject)
                 continue
-            has_pr_ref = bool(_PR_MERGE_ARTIFACT_RE.search(subject))
-            if has_pr_ref:
+            # A reference to a PR closed without merge, or to a number which is not a PR (e.g. an issue),
+            # must not hide a commit which is part of the release. Failed lookups still count as PR references.
+            referenced_prs = {int(m.group(1) or m.group(2)) for m in _PR_MERGE_ARTIFACT_RE.finditer(subject)}
+            if referenced_prs - unmerged_pr_numbers - not_found_numbers:
                 logger.debug("Compare mode: commit %s ('%s') excluded, subject references a PR.", commit.sha, subject)
                 continue
             commits_without_pr[commit] = data.home_repository
@@ -186,7 +195,12 @@ class DataMiner:
                 for pr in associated_prs or []:
                     # Simple PR objects need lazy-loading via _safe_call to access `merged` attribute
                     is_merged = self._safe_call(lambda p=pr: p.merged)()
-                    if not is_merged or pr.number in registered_pr_numbers:
+                    if not is_merged:
+                        continue
+                    # The association itself proves the commit belongs to the PR; for rebase-merged PRs
+                    # the landed SHA may be missing from get_commits() and merge_commit_sha.
+                    pr_commit_shas.add(commit.sha)
+                    if pr.number in registered_pr_numbers:
                         continue
                     logger.debug(
                         "Compare mode: commit %s is associated with merged PR #%d not found via commit subjects.",
@@ -256,15 +270,19 @@ class DataMiner:
         )
 
     @staticmethod
-    def _get_pull_ignoring_not_found(repo: Repository, number: int) -> Optional[PullRequest]:
+    def _get_pull_ignoring_not_found(
+        repo: Repository, number: int, not_found_numbers: set[int]
+    ) -> Optional[PullRequest]:
         """
-        Fetch a PR by number, treating "not found" as an expected outcome (bare `#N` commit
+        Fetch a PR by number, treating "not found" as an expected outcome (`#N` commit
         references are as likely to point at an issue as at a PR) rather than an error worth a
-        full traceback in the logs.
+        full traceback in the logs. Such numbers are added to `not_found_numbers`, so the caller
+        can tell them apart from lookups which failed for another reason.
         """
         try:
             return repo.get_pull(number)
         except UnknownObjectException:
+            not_found_numbers.add(number)
             return None
 
     def _validate_tag_exists(self, repo: Repository, tag: str) -> None:
@@ -723,6 +741,11 @@ class DataMiner:
                         src_issue = ev.source.issue  # type: ignore[union-attr]
                         if getattr(src_issue, "pull_request", None):
                             pr = src_issue.as_pull_request()  # github.PullRequest.PullRequest
+                            if is_closed_without_merge(pr):
+                                logger.debug(
+                                    "PR #%s linked to issue %s was closed without merge; skipping.", pr.number, iid
+                                )
+                                continue
                             prs_of_cross_repo_issues[iid].append(pr)
             except Exception as e:  # pylint: disable=broad-exception-caught
                 logger.warning("Failed to fetch timeline events for issue %s: %s", iid, str(e))

@@ -59,9 +59,7 @@ No entries detected.
 - PR: #66 _- Prepared workflow for RLS notes generation testing._
 
 ### Closed PRs without Issue and User Defined Labels ⚠️
-- PR: #60 _Test change to test close of PR instead of Merge._
-- PR: #65 _Fake change in PR to get PR._
-- PR: #92 _Fake change._
+All closed PRs are linked to issues.
 
 ### Merged PRs Linked to 'Not Closed' Issue ⚠️
 - #20 _REQ: Search by Keywords_ in [#44](https://github.com/company/test-project/pull/44)

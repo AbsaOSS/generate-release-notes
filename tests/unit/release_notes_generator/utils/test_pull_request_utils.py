@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+from datetime import datetime
+
 import pytest
 import requests
 from github.PullRequest import PullRequest
@@ -20,6 +22,7 @@ from github.PullRequest import PullRequest
 from release_notes_generator.utils import pull_request_utils as pru
 from release_notes_generator.utils.pull_request_utils import (
     extract_issue_numbers_from_body,
+    is_closed_without_merge,
 )
 
 
@@ -214,3 +217,18 @@ def test_get_issues_for_pr_different_numbers_not_cached(monkeypatch):
     assert r1 == {"OWN/REPO#1"}
     assert r2 == {"OWN/REPO#2"}
     assert calls["nums"] == [1, 2]
+
+
+# --- is_closed_without_merge ---
+
+
+@pytest.mark.parametrize(
+    "state, merged_at, expected",
+    [("closed", None, True), ("closed", datetime(2026, 5, 14), False), ("open", None, False)],
+    ids=["closed-unmerged", "merged", "open"],
+)
+def test_is_closed_without_merge(mocker, state, merged_at, expected):
+    """Only a closed pull request without a merge timestamp counts as closed without merge."""
+    pull = mocker.Mock(spec=PullRequest, state=state, merged_at=merged_at)
+
+    assert is_closed_without_merge(pull) is expected

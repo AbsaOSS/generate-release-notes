@@ -10,6 +10,7 @@ Highlight quality gaps or inconsistencies in the release scope: missing PR for c
 - Honors `print-empty-chapters` (default `true`) to either show or suppress empty diagnostic sections.
 - Respects `duplicity-scope`: if duplicates not allowed in Service chapters (`duplicity-scope` excludes `service`/`both`), a record appears only once.
 - Skipped records (Skip Labels) are not considered.
+- PRs closed without merge are not part of the release and are ignored, so they never appear in any chapter.
 - Issue ↔ PR linkage here relies on the same detection as main extraction: GitHub closing keywords (e.g. `Fixes #123`) plus API lookups of closing references. See [Issue ↔ PR Linking](../configuration_reference.md#issue--pr-linking).
 
 ### Service Chapter Set
@@ -28,7 +29,7 @@ The service chapters appear in the following order in the generated release note
 | **Closed Issues without User Defined Labels ⚠️** | Closed issue missing all user-defined chapter labels                   |
 | Closed Issues without Pull Request ⚠️ | Closed issue with zero linked PRs                                      |
 | Merged PRs without Issue and User Defined Labels ⚠️ | Merged PR with no linked issue and none of the user-defined labels     |
-| Closed PRs without Issue and User Defined Labels ⚠️ | Closed (not merged) PR missing issue link and user-defined labels      |
+| Closed PRs without Issue and User Defined Labels ⚠️ | Always empty: PRs closed without merge are ignored. Title kept for configuration compatibility |
 | Merged PRs Linked to 'Not Closed' Issue ⚠️ | PR merged while a linked issue is still open                           |
 | Direct commits ⚠️ | Commits on default branch without PR                              |
 | Others - No Topic ⚠️ | Fallback bucket when none of the above matched but the record surfaced |

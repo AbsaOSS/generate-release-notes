@@ -68,6 +68,9 @@ styles are recognised:
 Each unique PR number is then fetched individually by number. This means only the PRs
 that actually belong to the release are ever loaded.
 
+A referenced PR that was closed without merge is ignored. The commit referencing it is still
+part of the release, so it is reported as a direct commit unless it belongs to another merged PR.
+
 Cherry-picks are handled automatically: the commit message on the maintenance branch
 preserves the original PR number, so the right PR is always found even though the
 commit SHA differs from the one on develop.

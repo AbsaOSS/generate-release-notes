@@ -31,6 +31,7 @@ from pytest_mock import MockerFixture
 from release_notes_generator.data.miner import DataMiner
 from release_notes_generator.data.utils.bulk_sub_issue_collector import BulkSubIssueCollector
 from release_notes_generator.model.mined_data import MinedData
+from release_notes_generator.utils.decorators import safe_call_decorator
 from tests.unit.conftest import FakeRepo, make_git_release
 
 
@@ -545,6 +546,13 @@ def test_fetch_prs_for_fetched_cross_issues(mocker, mock_repo):
     src_issue_with_pr.as_pull_request.return_value = pr_obj
     ev_add = SimpleNamespace(event="cross-referenced", source=SimpleNamespace(issue=src_issue_with_pr))
 
+    # Event with PR closed without merge (skip)
+    src_issue_unmerged = mocker.Mock()
+    src_issue_unmerged.as_pull_request.return_value = mocker.Mock(
+        spec=PullRequest, number=5, state="closed", merged_at=None
+    )
+    ev_unmerged = SimpleNamespace(event="cross-referenced", source=SimpleNamespace(issue=src_issue_unmerged))
+
     # Event with cross-reference but no pull_request attribute (skip)
     src_issue_plain = mocker.Mock()
     if hasattr(src_issue_plain, "pull_request"):
@@ -557,7 +565,7 @@ def test_fetch_prs_for_fetched_cross_issues(mocker, mock_repo):
     # Issue 1: normal timeline
     issue_ok = mocker.Mock(spec=Issue)
     issue_ok.number = 10
-    issue_ok.get_timeline.return_value = [ev_add, ev_skip, ev_other]
+    issue_ok.get_timeline.return_value = [ev_unmerged, ev_add, ev_skip, ev_other]
 
     # Issue 2: raises on timeline
     issue_err = mocker.Mock(spec=Issue)
@@ -588,17 +596,23 @@ def test_get_pull_ignoring_not_found_returns_none_on_404(mocker, mock_repo):
     mock_repo.get_pull.side_effect = UnknownObjectException(404, {"message": "Not Found"}, None)
     error_mock = mocker.patch("release_notes_generator.data.miner.logger.error")
 
-    result = DataMiner._get_pull_ignoring_not_found(mock_repo, 1384)
+    not_found_numbers: set[int] = set()
+
+    result = DataMiner._get_pull_ignoring_not_found(mock_repo, 1384, not_found_numbers)
 
     assert result is None
+    assert not_found_numbers == {1384}
     error_mock.assert_not_called()
 
 
 def test_get_pull_ignoring_not_found_propagates_other_errors(mock_repo):
     mock_repo.get_pull.side_effect = GithubException(403, {"message": "rate limited"}, None)
 
+    not_found_numbers: set[int] = set()
     with pytest.raises(GithubException):
-        DataMiner._get_pull_ignoring_not_found(mock_repo, 1384)
+        DataMiner._get_pull_ignoring_not_found(mock_repo, 1384, not_found_numbers)
+
+    assert not_found_numbers == set()
 
 
 # --- _extract_pr_numbers_from_commits ---
@@ -892,6 +906,142 @@ def test_mine_data_compare_mode_ignores_unmerged_pr_from_association_fallback(
     data = miner.mine_data()
 
     assert "directsha" in {c.sha for c in data.commits}
+
+
+def test_mine_data_compare_mode_ignores_referenced_pr_closed_without_merge(
+    mocker: MockerFixture, mock_repo: Repository
+) -> None:
+    """A PR closed without merge is ignored even when a commit subject references it, and the commit
+    itself stays in the release as a direct commit instead of silently vanishing (issue #361)."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "landedsha"
+    commit_mock.commit.message = "Apply change by hand (#99)"
+    commit_mock.get_pulls.return_value = []
+
+    pr99 = mocker.Mock(spec=PullRequest)
+    pr99.number = 99
+    pr99.state = "closed"
+    pr99.merged_at = None
+    pr99.get_commits.return_value = [commit_mock]
+    pr99.merge_commit_sha = None
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock],
+                                get_pull_side_effect=lambda _: pr99)
+    data = miner.mine_data()
+
+    assert data.pull_requests == {}
+    assert {c.sha for c in data.commits} == {"landedsha"}
+
+
+def test_mine_data_compare_mode_excludes_commit_referencing_merged_and_unmerged_pr(
+    mocker: MockerFixture, mock_repo: Repository
+) -> None:
+    """A commit referencing both a merged and an unmerged PR is accounted for by the merged one (issue #361)."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "squashsha"
+    commit_mock.commit.message = "Supersede (#99) (#100)"
+
+    pr99 = mocker.Mock(spec=PullRequest)
+    pr99.number = 99
+    pr99.state = "closed"
+    pr99.merged_at = None
+
+    pr100 = mocker.Mock(spec=PullRequest)
+    pr100.number = 100
+    pr100.state = "closed"
+    pr100.merged_at = datetime(2026, 5, 8)
+    pr100.get_commits.return_value = []
+    pr100.merge_commit_sha = None
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock],
+                                get_pull_side_effect=lambda n: pr99 if n == 99 else pr100)
+    data = miner.mine_data()
+
+    assert list(data.pull_requests) == [pr100]
+    assert data.commits == {}
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Apply fix (#99) for bug (#100)", "Fix bug (#100)"],
+    ids=["unmerged-pr-and-issue", "issue-only"],
+)
+def test_mine_data_compare_mode_keeps_commit_referencing_issue(
+    mocker: MockerFixture, mock_repo: Repository, message: str
+) -> None:
+    """A reference to a number which is not a PR (404) must not hide the commit (issue #361)."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "landedsha"
+    commit_mock.commit.message = message
+    commit_mock.get_pulls.return_value = []
+
+    pr99 = mocker.Mock(spec=PullRequest)
+    pr99.number = 99
+    pr99.state = "closed"
+    pr99.merged_at = None
+
+    def get_pull(number: int) -> PullRequest:
+        if number == 99:
+            return pr99
+        raise UnknownObjectException(404, {}, {})
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock], get_pull_side_effect=get_pull)
+    data = miner.mine_data()
+
+    assert data.pull_requests == {}
+    assert {c.sha for c in data.commits} == {"landedsha"}
+
+
+def test_mine_data_compare_mode_excludes_commit_when_pr_lookup_fails(
+    mocker: MockerFixture, mock_repo: Repository
+) -> None:
+    """A failed lookup (not a 404) does not prove the number is not a PR, so the commit stays excluded."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "squashsha"
+    commit_mock.commit.message = "Add feature (#101)"
+    commit_mock.get_pulls.return_value = []
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock],
+                                get_pull_side_effect=GithubException(502, {}, {}))
+    miner._safe_call = safe_call_decorator(lambda method: method)
+    data = miner.mine_data()
+
+    mock_repo.get_pull.assert_called_once_with(101)
+    assert data.pull_requests == {}
+    assert data.commits == {}
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Apply change (#99)", "Apply change"],
+    ids=["pr-already-registered", "pr-found-by-association"],
+)
+def test_mine_data_compare_mode_excludes_rebased_commit_associated_with_merged_pr(
+    mocker: MockerFixture, mock_repo: Repository, message: str
+) -> None:
+    """A rebased commit associated with a merged PR is not a direct commit, even when its SHA is missing
+    from the commit list of that PR (issue #361)."""
+    rebased_commit = mocker.Mock()
+    rebased_commit.sha = "rebasedsha"
+    rebased_commit.commit.message = message
+
+    tip_commit = mocker.Mock()
+    tip_commit.sha = "tipsha"
+    tip_commit.commit.message = "Finish change (#100)" if "#99" in message else "Finish change"
+
+    pr99 = mocker.Mock(spec=PullRequest, number=99, state="closed", merged_at=None)
+    pr100 = mocker.Mock(spec=PullRequest, number=100, state="closed", merged_at=datetime(2026, 5, 8), merged=True)
+    pr100.get_commits.return_value = [mocker.Mock(sha="prerebasesha")]
+    pr100.merge_commit_sha = "tipsha"
+    rebased_commit.get_pulls.return_value = [pr100]
+    tip_commit.get_pulls.return_value = [pr100]
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[rebased_commit, tip_commit],
+                                get_pull_side_effect=lambda n: pr99 if n == 99 else pr100)
+    data = miner.mine_data()
+
+    assert list(data.pull_requests) == [pr100]
+    assert data.commits == {}
 
 
 def test_mine_data_compare_mode_association_fallback_dedupes_by_pr_number(

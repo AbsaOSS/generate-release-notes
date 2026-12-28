@@ -15,7 +15,7 @@
 #
 
 """
-This module contains utility functions for extracting and fetching issue numbers from pull requests.
+This module contains utility functions for pull requests: merge state checks and linked issue number extraction.
 """
 
 import re
@@ -28,6 +28,19 @@ from github.Requester import Requester
 
 from release_notes_generator.action_inputs import ActionInputs
 from release_notes_generator.utils.constants import ISSUES_FOR_PRS, LINKED_ISSUES_MAX
+
+
+def is_closed_without_merge(pull: PullRequest) -> bool:
+    """
+    Checks if the pull request was closed without being merged.
+
+    Parameters:
+        pull (PullRequest): The pull request to check.
+
+    Returns:
+        bool: True if the pull request is closed and was never merged, False otherwise.
+    """
+    return pull.state == "closed" and pull.merged_at is None
 
 
 def extract_issue_numbers_from_body(pr: PullRequest, repository: Repository) -> set[str]:
