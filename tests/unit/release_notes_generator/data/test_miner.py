@@ -1037,6 +1037,90 @@ def test_mine_data_timestamp_mode_compare_shas_empty(mocker, mock_repo):
     assert data.compare_commit_shas == set()
 
 
+# --- mine_data timestamp mode API failures ---
+
+
+def _failing_pages():
+    """Simulate a lazily paginated listing whose second page fails."""
+    yield SimpleNamespace(number=1)
+    raise GithubException(502, {"message": "Bad Gateway"}, {})
+
+
+@pytest.mark.parametrize("lazy", [False, True], ids=["on_call", "during_pagination"])
+@pytest.mark.parametrize(
+    "method, description",
+    [
+        ("get_releases", "releases"),
+        ("get_issues", "issues"),
+        ("get_pulls", "closed pull requests"),
+        ("get_commits", "commits"),
+    ],
+)
+def test_mine_data_timestamp_mode_api_failure_exits(mocker, mock_repo, make_since_miner, method, description, lazy):
+    """Any failed listing, on call or while paginating, is logged and ends the action with exit code 1."""
+    error_mock = mocker.patch("release_notes_generator.data.miner.logger.error")
+    miner = make_since_miner()
+    failure = (lambda **_: _failing_pages()) if lazy else GithubException(503, {}, {})
+    getattr(mock_repo, method).side_effect = failure
+
+    with pytest.raises(SystemExit) as exc_info:
+        miner.mine_data()
+
+    assert exc_info.value.code == 1
+    error_mock.assert_called_once_with("GitHub API failed while retrieving %s. Ending!", description)
+
+
+@pytest.mark.parametrize(
+    "failing_state, description",
+    [("all", "issues updated since the latest release"), ("open", "open issues")],
+)
+def test_mine_data_timestamp_mode_issue_failure_with_release_exits(
+    mocker, mock_repo, make_since_miner, failing_state, description
+):
+    """With a previous release, failure of either issue listing ends the action with exit code 1."""
+    error_mock = mocker.patch("release_notes_generator.data.miner.logger.error")
+    release = make_git_release(mocker, "v1.0.0")
+    release.created_at = datetime(2025, 1, 1)
+    miner = make_since_miner([release])
+    mock_repo.get_issues.side_effect = lambda state, **_: _failing_pages() if state == failing_state else []
+
+    with pytest.raises(SystemExit) as exc_info:
+        miner.mine_data()
+
+    assert exc_info.value.code == 1
+    error_mock.assert_called_once_with("GitHub API failed while retrieving %s. Ending!", description)
+
+
+def test_mine_data_timestamp_mode_empty_listings_do_not_exit(make_since_miner):
+    """Genuinely empty listings are valid results and mining completes."""
+    data = make_since_miner().mine_data()
+
+    assert data.release is None
+    assert (data.issues, data.pull_requests, data.commits) == ({}, {}, {})
+
+
+@pytest.mark.parametrize(
+    "created_at, expected_filter",
+    [(None, {}), (datetime(2025, 1, 1), {"since": datetime(2025, 1, 1)})],
+    ids=["no_timestamp", "timestamp"],
+)
+def test_mine_data_timestamp_mode_since_passed_only_when_set(
+    mocker, mock_repo, make_since_miner, created_at, expected_filter
+):
+    """`since` is omitted for a release without a timestamp, as PyGithub rejects an explicit None."""
+    release = make_git_release(mocker, "v1.0.0")
+    release.created_at = created_at
+    release.published_at = None
+
+    make_since_miner([release]).mine_data()
+
+    assert mock_repo.get_issues.call_args_list == [
+        mocker.call(state="all", **expected_filter),
+        mocker.call(state="open"),
+    ]
+    mock_repo.get_commits.assert_called_once_with(**expected_filter)
+
+
 # --- compare mode tag-ref existence validation ---
 
 

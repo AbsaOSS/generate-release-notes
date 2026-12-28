@@ -14,6 +14,7 @@
 # limitations under the License.
 #
 from copy import deepcopy
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
@@ -28,6 +29,7 @@ from github.Rate import Rate
 from github.Repository import Repository
 from github.Requester import Requester
 
+from release_notes_generator.data.miner import DataMiner
 from release_notes_generator.model.record.commit_record import CommitRecord
 from release_notes_generator.model.record.hierarchy_issue_record import HierarchyIssueRecord
 from release_notes_generator.model.record.issue_record import IssueRecord
@@ -35,7 +37,7 @@ from release_notes_generator.model.mined_data import MinedData
 from release_notes_generator.model.record.pull_request_record import PullRequestRecord
 from release_notes_generator.chapters.service_chapters import ServiceChapters
 from release_notes_generator.model.chapter import Chapter
-from typing import Any
+from typing import Any, Optional
 
 from release_notes_generator.chapters.custom_chapters import CustomChapters
 from release_notes_generator.model.record.sub_issue_record import SubIssueRecord
@@ -149,6 +151,24 @@ def mock_repo(mocker):
     repo = mocker.Mock(spec=Repository)
     repo.full_name = "org/repo"
     return repo
+
+
+@pytest.fixture
+def make_since_miner(mocker: MockerFixture, mock_repo: Repository) -> Callable[..., DataMiner]:
+    """Return a factory of since-time mode miners which use the real safe call and empty GitHub listings."""
+
+    def _make(releases: Optional[list[GitRelease]] = None) -> DataMiner:
+        mocker.patch.dict("os.environ", {"INPUT_FROM_TAG_NAME": "", "INPUT_GITHUB_REPOSITORY": "org/repo"})
+        mock_repo.default_branch = "master"
+        mock_repo.get_releases.return_value = releases or []
+        mock_repo.get_issues.return_value = []
+        mock_repo.get_pulls.return_value = []
+        mock_repo.get_commits.return_value = []
+        github_mock = mocker.Mock(spec=Github)
+        github_mock.get_repo.return_value = mock_repo
+        return DataMiner(github_mock, lambda fn: fn)
+
+    return _make
 
 
 # Fixtures for GitHub Release(s)

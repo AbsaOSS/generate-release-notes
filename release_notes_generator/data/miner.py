@@ -23,7 +23,7 @@ import re
 import sys
 import traceback
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
-from typing import Callable, Optional
+from typing import Any, Callable, Iterable, Optional, TypeVar
 
 import semver
 from github import Github, GithubException, UnknownObjectException
@@ -50,6 +50,8 @@ _COMPARE_COMMITS_MAX_RESULTS = 10_000
 _MAX_DIRECT_COMMIT_PR_LOOKUPS = 200  # Prevent API call explosion from large commit batches
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 
 class DataMiner:
@@ -305,23 +307,45 @@ class DataMiner:
           - De-duplicate by issue number to include long-lived open issues.
           - Fetch all closed PRs on default branch.
           - Fetch commits since the release timestamp (or all commits if no release).
+          - Exit when any of these fetches fails, so incomplete release notes are never generated.
         """
         self._get_issues(data)
 
         # Fetch closed PRs and commits, then reduce them by the latest release since time
-        pull_requests = (
-            self._safe_call(
-                lambda: list(repo.get_pulls(state=PullRequestRecord.PR_STATE_CLOSED, base=repo.default_branch))
-            )()
-            or []
+        pull_requests = self._fetch_all_or_exit(
+            lambda: repo.get_pulls(state=PullRequestRecord.PR_STATE_CLOSED, base=repo.default_branch),
+            "closed pull requests",
         )
         data.pull_requests = {pr: data.home_repository for pr in pull_requests}
-        if data.since:
-            since = data.since
-            commits = self._safe_call(lambda: list(repo.get_commits(since=since)))() or []
-        else:
-            commits = self._safe_call(lambda: list(repo.get_commits()))() or []
+        since_filter = self._since_filter(data)
+        commits = self._fetch_all_or_exit(lambda: repo.get_commits(**since_filter), "commits")
         data.commits = {c: data.home_repository for c in commits}
+
+    def _fetch_all_or_exit(self, fetch: Callable[[], Iterable[T]], description: str) -> list[T]:
+        """
+        Fetch every page of a GitHub listing, ending the action when the API call fails.
+
+        Parameters:
+            fetch: Callable returning the (lazily paginated) listing.
+            description: Human-readable name of the fetched items used in the error message.
+        Returns:
+            list[T]: All fetched items; an empty list means GitHub really returned none.
+        """
+        # Pagination is lazy, so the listing must be consumed inside the safe call
+        items: Optional[list[T]] = self._safe_call(lambda: list(fetch()))()
+        if items is None:
+            logger.error("GitHub API failed while retrieving %s. Ending!", description)
+            sys.exit(1)
+        return items
+
+    @staticmethod
+    def _since_filter(data: MinedData) -> dict[str, Any]:
+        """
+        Build the optional `since` keyword argument for PyGithub listings.
+
+        PyGithub rejects an explicit `since=None`, so the argument is omitted when there is no timestamp.
+        """
+        return {"since": data.since} if data.since is not None else {}
 
     def mine_missing_sub_issues(self, data: MinedData) -> tuple[dict[Issue, Repository], dict[str, list[PullRequest]]]:
         """
@@ -567,7 +591,7 @@ class DataMiner:
 
         else:
             logger.info("Getting latest release by semantic ordering (could not be the last one by time).")
-            gh_releases: list = self._safe_call(lambda: list(repository.get_releases()))() or []
+            gh_releases = self._fetch_all_or_exit(repository.get_releases, "releases")
             rls = self.__get_latest_semantic_release(gh_releases)
 
             if rls is None:
@@ -598,9 +622,8 @@ class DataMiner:
         logger.info("Fetching issues from repository...")
 
         if data.release is None:
-            issues = (
-                self._safe_call(lambda: list(data.home_repository.get_issues(state=IssueRecord.ISSUE_STATE_ALL)))()
-                or []
+            issues = self._fetch_all_or_exit(
+                lambda: data.home_repository.get_issues(state=IssueRecord.ISSUE_STATE_ALL), "issues"
             )
             data.issues = {i: data.home_repository for i in issues}
 
@@ -616,16 +639,14 @@ class DataMiner:
         elif getattr(data.release, "created_at", None) is not None:
             data.since = data.release.created_at
 
-        issues_since = self._safe_call(data.home_repository.get_issues)(
-            state=IssueRecord.ISSUE_STATE_ALL,
-            since=data.since,
+        since_filter = self._since_filter(data)
+        issues_since = self._fetch_all_or_exit(
+            lambda: data.home_repository.get_issues(state=IssueRecord.ISSUE_STATE_ALL, **since_filter),
+            "issues updated since the latest release",
         )
-        open_issues = self._safe_call(data.home_repository.get_issues)(
-            state=IssueRecord.ISSUE_STATE_OPEN,
+        open_issues = self._fetch_all_or_exit(
+            lambda: data.home_repository.get_issues(state=IssueRecord.ISSUE_STATE_OPEN), "open issues"
         )
-
-        issues_since = list(issues_since or [])
-        open_issues = list(open_issues or [])
 
         by_number = {}
         for issue in issues_since:
