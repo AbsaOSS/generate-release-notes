@@ -263,6 +263,27 @@ def test_generate_registers_sync_merge_commit_to_pr_not_as_direct_commit(
     assert sync_merge_commit == rec_i1.get_commit(101, "syncmergesha")
 
 
+def test_generate_warns_when_pr_commits_cannot_be_fetched(mocker: MockerFixture, mock_repo: Repository) -> None:
+    """A failed pull.get_commits() is reported by a warning and merge_commit_sha still links the merge commit."""
+    mocker.patch(
+        "release_notes_generator.record.factory.default_record_factory.safe_call_decorator",
+        return_value=lambda fn: lambda *args, **kwargs: None,
+    )
+    warning_mock = mocker.patch("release_notes_generator.record.factory.default_record_factory.logger.warning")
+    _issue1, _issue2, _pr1, pr2, _commit1, commit2 = setup_issues_pulls_commits(mocker, mock_repo)
+    pr2.body = "No linked issue"
+    data = MinedData(mock_repo)
+    data.pull_requests = {pr2: mock_repo}
+    data.commits = {commit2: mock_repo}
+
+    records = DefaultRecordFactory(mocker.Mock(spec=Github), mock_repo).generate(data)
+
+    warning_mock.assert_called_once_with(
+        "Failed to fetch commits of PR #%d; some of its commits may be reported as direct commits.", 102
+    )
+    assert list(records) == ["org/repo#102"]
+
+
 def test_generate_with_issues_and_pulls_and_commits_with_skip_labels(mocker, mock_repo):
     mocker.patch(
         "release_notes_generator.record.factory.default_record_factory.ActionInputs.get_skip_release_notes_labels",

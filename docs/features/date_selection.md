@@ -8,6 +8,7 @@ Choose which timestamp from the previous release defines the cutoff boundary (th
 - When `published-at: true`, the previous release’s `published_at` timestamp is used.
 - When `false`, the previous release’s `created_at` timestamp is used.
 - If no prior release exists (first release), all issues are fetched without a filtration.
+- Without `from-tag-name`, if GitHub fails to return the releases, issues, pull requests or commits, the action ends with an error (exit code 1) instead of generating incomplete release notes.
 
 ## Configuration
 ```yaml
