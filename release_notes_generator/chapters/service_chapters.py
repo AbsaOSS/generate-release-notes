@@ -194,7 +194,7 @@ class ServiceChapters(BaseChapters):
         order keeps the first visible occurrence without the duplicity icon and marks only the later ones.
         Chapters missing in the output (hidden or not ordered) do not count as an occurrence.
         Rows rendered by a previous `populate` call are kept, as the presence count has already moved past them.
-        The presence key is prefixed, so a custom chapter with the same title counts as a different chapter.
+        The presence key is a tuple, so it never equals the key of a custom chapter, which is its plain title.
         """
         visible_titles = [title for title in self.chapter_order if title not in self.hidden_chapters]
         invisible_titles = [title for title in self.chapters if title not in visible_titles]
@@ -204,7 +204,7 @@ class ServiceChapters(BaseChapters):
                 if record_id in self.chapters[title].rows:
                     continue
                 if title in visible_titles:
-                    record.add_to_chapter_presence(f"service:{title}")
+                    record.add_to_chapter_presence(("service", title))
                 self.chapters[title].add_row(record_id, record.to_chapter_row())
 
     def __populate_closed_issues(self, record: IssueRecord, record_id: int | str) -> None:

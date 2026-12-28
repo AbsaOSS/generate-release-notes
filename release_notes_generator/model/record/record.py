@@ -37,7 +37,7 @@ class Record(metaclass=ABCMeta):
     RELEASE_NOTE_LINE_MARKS: list[str] = ["-", "*", "+"]
 
     def __init__(self, labels: Optional[list[str]] = None, skip: bool = False):
-        self._chapters_present_in: list[str] = []  # unique, in rendered order
+        self._chapters_present_in: list[str | tuple[str, str]] = []  # unique, in rendered order
         self._skip = skip
         self._is_cross_repo: bool = False
         self._is_release_note_detected: Optional[bool] = None
@@ -191,22 +191,24 @@ class Record(metaclass=ABCMeta):
 
     # shared methods
 
-    def add_to_chapter_presence(self, chapter_id: str) -> None:
+    def add_to_chapter_presence(self, chapter_id: str | tuple[str, str]) -> None:
         """
         Marks this record as present in the given chapter.
 
         Parameters:
-            chapter_id (str): The unique identifier of the chapter.
+            chapter_id (str | tuple[str, str]): The unique identifier of the chapter: the title of a custom chapter,
+                or a (kind, title) pair for other chapters.
         """
         if chapter_id not in self._chapters_present_in:
             self._chapters_present_in.append(chapter_id)
 
-    def is_first_presence(self, chapter_id: str) -> bool:
+    def is_first_presence(self, chapter_id: str | tuple[str, str]) -> bool:
         """
         Checks if the given chapter is the first one in which the record is present.
 
         Parameters:
-            chapter_id (str): The unique identifier of the chapter.
+            chapter_id (str | tuple[str, str]): The unique identifier of the chapter: the title of a custom chapter,
+                or a (kind, title) pair for other chapters.
 
         Returns:
             bool: True if the record is present in the chapter and in no chapter before it, False otherwise.

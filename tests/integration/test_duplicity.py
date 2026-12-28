@@ -95,7 +95,10 @@ def test_duplicity_scope_both_shows_icon_in_two_chapters(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("custom_title", ["Alpha", MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES])
+@pytest.mark.parametrize(
+    "custom_title",
+    ["Alpha", MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES, f"service:{MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES}"],
+)
 @pytest.mark.parametrize("scope", ["both", "service"])
 def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
     mocker: MockerFixture,
@@ -108,7 +111,7 @@ def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
     scope: str,
     custom_title: str,
 ) -> None:
-    """The icon is only in the service chapter, even when the custom chapter has the same title."""
+    """The icon is only in the service chapter, even when the custom chapter has the same or a prefixed title."""
     repo = make_repo("org/repo")
     i1 = make_issue(1, "open", ["alpha"], title="Cross item", user_login="dev1")
     pr10 = make_pr(10, title="Fix cross", body="Closes #1\n", user_login="dev1")
