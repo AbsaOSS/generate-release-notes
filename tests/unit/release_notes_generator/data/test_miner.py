@@ -31,6 +31,7 @@ from pytest_mock import MockerFixture
 from release_notes_generator.data.miner import DataMiner
 from release_notes_generator.data.utils.bulk_sub_issue_collector import BulkSubIssueCollector
 from release_notes_generator.model.mined_data import MinedData
+from release_notes_generator.utils.decorators import safe_call_decorator
 from tests.unit.conftest import FakeRepo, make_git_release
 
 
@@ -595,17 +596,23 @@ def test_get_pull_ignoring_not_found_returns_none_on_404(mocker, mock_repo):
     mock_repo.get_pull.side_effect = UnknownObjectException(404, {"message": "Not Found"}, None)
     error_mock = mocker.patch("release_notes_generator.data.miner.logger.error")
 
-    result = DataMiner._get_pull_ignoring_not_found(mock_repo, 1384)
+    not_found_numbers: set[int] = set()
+
+    result = DataMiner._get_pull_ignoring_not_found(mock_repo, 1384, not_found_numbers)
 
     assert result is None
+    assert not_found_numbers == {1384}
     error_mock.assert_not_called()
 
 
 def test_get_pull_ignoring_not_found_propagates_other_errors(mock_repo):
     mock_repo.get_pull.side_effect = GithubException(403, {"message": "rate limited"}, None)
 
+    not_found_numbers: set[int] = set()
     with pytest.raises(GithubException):
-        DataMiner._get_pull_ignoring_not_found(mock_repo, 1384)
+        DataMiner._get_pull_ignoring_not_found(mock_repo, 1384, not_found_numbers)
+
+    assert not_found_numbers == set()
 
 
 # --- _extract_pr_numbers_from_commits ---
@@ -951,6 +958,56 @@ def test_mine_data_compare_mode_excludes_commit_referencing_merged_and_unmerged_
     data = miner.mine_data()
 
     assert list(data.pull_requests) == [pr100]
+    assert data.commits == {}
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Apply fix (#99) for bug (#100)", "Fix bug (#100)"],
+    ids=["unmerged-pr-and-issue", "issue-only"],
+)
+def test_mine_data_compare_mode_keeps_commit_referencing_issue(
+    mocker: MockerFixture, mock_repo: Repository, message: str
+) -> None:
+    """A reference to a number which is not a PR (404) must not hide the commit (issue #361)."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "landedsha"
+    commit_mock.commit.message = message
+    commit_mock.get_pulls.return_value = []
+
+    pr99 = mocker.Mock(spec=PullRequest)
+    pr99.number = 99
+    pr99.state = "closed"
+    pr99.merged_at = None
+
+    def get_pull(number: int) -> PullRequest:
+        if number == 99:
+            return pr99
+        raise UnknownObjectException(404, {}, {})
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock], get_pull_side_effect=get_pull)
+    data = miner.mine_data()
+
+    assert data.pull_requests == {}
+    assert {c.sha for c in data.commits} == {"landedsha"}
+
+
+def test_mine_data_compare_mode_excludes_commit_when_pr_lookup_fails(
+    mocker: MockerFixture, mock_repo: Repository
+) -> None:
+    """A failed lookup (not a 404) does not prove the number is not a PR, so the commit stays excluded."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "squashsha"
+    commit_mock.commit.message = "Add feature (#101)"
+    commit_mock.get_pulls.return_value = []
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock],
+                                get_pull_side_effect=GithubException(502, {}, {}))
+    miner._safe_call = safe_call_decorator(lambda method: method)
+    data = miner.mine_data()
+
+    mock_repo.get_pull.assert_called_once_with(101)
+    assert data.pull_requests == {}
     assert data.commits == {}
 
 

@@ -152,8 +152,9 @@ class DataMiner:
         pulls: dict[PullRequest, Repository] = {}
         pr_commit_shas: set[str] = set()
         unmerged_pr_numbers: set[int] = set()
+        not_found_numbers: set[int] = set()
         for number in sorted(pr_numbers):
-            pr = self._safe_call(lambda n=number: self._get_pull_ignoring_not_found(repo, n))()
+            pr = self._safe_call(lambda n=number: self._get_pull_ignoring_not_found(repo, n, not_found_numbers))()
             if pr is None:
                 logger.debug("Compare mode: PR #%d could not be fetched; skipping.", number)
                 continue
@@ -171,9 +172,10 @@ class DataMiner:
             if commit.sha in pr_commit_shas:
                 logger.debug("Compare mode: commit %s ('%s') excluded, matched PR commit SHA.", commit.sha, subject)
                 continue
-            # A reference to a PR closed without merge must not hide a commit which is part of the release
+            # A reference to a PR closed without merge, or to a number which is not a PR (e.g. an issue),
+            # must not hide a commit which is part of the release. Failed lookups still count as PR references.
             referenced_prs = {int(m.group(1) or m.group(2)) for m in _PR_MERGE_ARTIFACT_RE.finditer(subject)}
-            if referenced_prs - unmerged_pr_numbers:
+            if referenced_prs - unmerged_pr_numbers - not_found_numbers:
                 logger.debug("Compare mode: commit %s ('%s') excluded, subject references a PR.", commit.sha, subject)
                 continue
             commits_without_pr[commit] = data.home_repository
@@ -263,15 +265,19 @@ class DataMiner:
         )
 
     @staticmethod
-    def _get_pull_ignoring_not_found(repo: Repository, number: int) -> Optional[PullRequest]:
+    def _get_pull_ignoring_not_found(
+        repo: Repository, number: int, not_found_numbers: set[int]
+    ) -> Optional[PullRequest]:
         """
-        Fetch a PR by number, treating "not found" as an expected outcome (bare `#N` commit
+        Fetch a PR by number, treating "not found" as an expected outcome (`#N` commit
         references are as likely to point at an issue as at a PR) rather than an error worth a
-        full traceback in the logs.
+        full traceback in the logs. Such numbers are added to `not_found_numbers`, so the caller
+        can tell them apart from lookups which failed for another reason.
         """
         try:
             return repo.get_pull(number)
         except UnknownObjectException:
+            not_found_numbers.add(number)
             return None
 
     def _validate_tag_exists(self, repo: Repository, tag: str) -> None:
