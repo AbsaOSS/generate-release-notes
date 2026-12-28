@@ -99,6 +99,8 @@ class ServiceChapters(BaseChapters):
             ),
         }
 
+        self._assigned_records: dict[str, dict[int | str, Record]] = {title: {} for title in self.chapters}
+
         # Define the order in which service chapters should appear in the output
         self.chapter_order = chapter_order if chapter_order is not None else list(DEFAULT_SERVICE_CHAPTER_ORDER)
 
@@ -158,21 +160,52 @@ class ServiceChapters(BaseChapters):
                     elif is_issue_like and pr_count > 0:
                         # Open issue/sub-issue with linked PRs → add to the specific chapter
                         if not self._is_excluded_from_chapter(record, MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES):
-                            record.add_to_chapter_presence(MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES)
-                            self.chapters[MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES].add_row(
-                                record_id, record.to_chapter_row()
-                            )
+                            self._add_record_to_chapter(record_id, record, MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES)
                             logger.debug("Linked PRs for open issue %s; added to chapter.", record_id)
-                            self.used_record_numbers.append(record_id)
                     else:
                         # Open issue/sub-issue with no PRs → explicitly do nothing (keeps original behavior)
                         pass
                 else:
                     if record_id not in self.used_record_numbers:
                         if not self._is_excluded_from_chapter(record, OTHERS_NO_TOPIC):
-                            record.add_to_chapter_presence(OTHERS_NO_TOPIC)
-                            self.chapters[OTHERS_NO_TOPIC].add_row(record_id, record.to_chapter_row())
-                            self.used_record_numbers.append(record_id)
+                            self._add_record_to_chapter(record_id, record, OTHERS_NO_TOPIC)
+
+        self._render_rows()
+
+    def _add_record_to_chapter(self, record_id: int | str, record: Record, chapter_title: str) -> None:
+        """
+        Assign a record to a service chapter and mark it as used.
+
+        The row itself is rendered by `_render_rows` once all records are assigned.
+
+        Parameters:
+            record_id: The ID of the record.
+            record: The record to add.
+            chapter_title: The title of the target service chapter.
+        """
+        self._assigned_records[chapter_title][record_id] = record
+        self.used_record_numbers.append(record_id)
+
+    def _render_rows(self) -> None:
+        """
+        Render rows of the assigned records, chapter by chapter in the output order.
+
+        Records are assigned in a different order than chapters are printed. Counting the presence in the output
+        order keeps the first visible occurrence without the duplicity icon and marks only the later ones.
+        Chapters missing in the output (hidden or not ordered) do not count as an occurrence.
+        Rows rendered by a previous `populate` call are kept, as the presence count has already moved past them.
+        The presence key is a tuple, so it never equals the key of a custom chapter, which is its plain title.
+        """
+        visible_titles = [title for title in self.chapter_order if title not in self.hidden_chapters]
+        invisible_titles = [title for title in self.chapters if title not in visible_titles]
+
+        for title in invisible_titles + visible_titles:
+            for record_id, record in self._assigned_records.get(title, {}).items():
+                if record_id in self.chapters[title].rows:
+                    continue
+                if title in visible_titles:
+                    record.add_to_chapter_presence(("service", title))
+                self.chapters[title].add_row(record_id, record.to_chapter_row())
 
     def __populate_closed_issues(self, record: IssueRecord, record_id: int | str) -> None:
         """
@@ -191,9 +224,7 @@ class ServiceChapters(BaseChapters):
 
         if pulls_count == 0:
             if not self._is_excluded_from_chapter(record, CLOSED_ISSUES_WITHOUT_PULL_REQUESTS):
-                record.add_to_chapter_presence(CLOSED_ISSUES_WITHOUT_PULL_REQUESTS)
-                self.chapters[CLOSED_ISSUES_WITHOUT_PULL_REQUESTS].add_row(record_id, record.to_chapter_row())
-                self.used_record_numbers.append(record_id)
+                self._add_record_to_chapter(record_id, record, CLOSED_ISSUES_WITHOUT_PULL_REQUESTS)
             populated = True
 
         # check record properties if it fits to a chapter: CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS
@@ -203,9 +234,7 @@ class ServiceChapters(BaseChapters):
                 return
 
             if not self._is_excluded_from_chapter(record, CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS):
-                record.add_to_chapter_presence(CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS)
-                self.chapters[CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS].add_row(record_id, record.to_chapter_row())
-                self.used_record_numbers.append(record_id)
+                self._add_record_to_chapter(record_id, record, CLOSED_ISSUES_WITHOUT_USER_DEFINED_LABELS)
             populated = True
 
         if pulls_count > 0:
@@ -220,9 +249,7 @@ class ServiceChapters(BaseChapters):
                 return
 
             if not self._is_excluded_from_chapter(record, OTHERS_NO_TOPIC):
-                record.add_to_chapter_presence(OTHERS_NO_TOPIC)
-                self.chapters[OTHERS_NO_TOPIC].add_row(record_id, record.to_chapter_row())
-                self.used_record_numbers.append(record_id)
+                self._add_record_to_chapter(record_id, record, OTHERS_NO_TOPIC)
 
     def __populate_pr(self, record: PullRequestRecord, record_id: int | str) -> None:
         """
@@ -243,11 +270,7 @@ class ServiceChapters(BaseChapters):
                     return
 
                 if not self._is_excluded_from_chapter(record, MERGED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS):
-                    record.add_to_chapter_presence(MERGED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS)
-                    self.chapters[MERGED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS].add_row(
-                        record_id, record.to_chapter_row()
-                    )
-                    self.used_record_numbers.append(record_id)
+                    self._add_record_to_chapter(record_id, record, MERGED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS)
                 consumed = True
 
             # check record properties if it fits to a chapter: MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES
@@ -256,9 +279,7 @@ class ServiceChapters(BaseChapters):
                     return
 
                 if not self._is_excluded_from_chapter(record, MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES):
-                    record.add_to_chapter_presence(MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES)
-                    self.chapters[MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES].add_row(record_id, record.to_chapter_row())
-                    self.used_record_numbers.append(record_id)
+                    self._add_record_to_chapter(record_id, record, MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES)
                 consumed = True
 
             if not consumed and not record.is_present_in_chapters:
@@ -269,9 +290,7 @@ class ServiceChapters(BaseChapters):
                     return
 
                 if not self._is_excluded_from_chapter(record, OTHERS_NO_TOPIC):
-                    record.add_to_chapter_presence(OTHERS_NO_TOPIC)
-                    self.chapters[OTHERS_NO_TOPIC].add_row(record_id, record.to_chapter_row())
-                    self.used_record_numbers.append(record_id)
+                    self._add_record_to_chapter(record_id, record, OTHERS_NO_TOPIC)
 
         # check record properties if it fits to a chapter: CLOSED_PRS_WITHOUT_ISSUE
         elif (
@@ -283,11 +302,7 @@ class ServiceChapters(BaseChapters):
                 return
 
             if not self._is_excluded_from_chapter(record, CLOSED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS):
-                record.add_to_chapter_presence(CLOSED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS)
-                self.chapters[CLOSED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS].add_row(
-                    record_id, record.to_chapter_row()
-                )
-                self.used_record_numbers.append(record_id)
+                self._add_record_to_chapter(record_id, record, CLOSED_PRS_WITHOUT_ISSUE_AND_USER_DEFINED_LABELS)
 
         else:
             if self.__is_row_present(record_id) and not self.duplicity_allowed():
@@ -298,9 +313,7 @@ class ServiceChapters(BaseChapters):
 
             # not record.is_present_in_chapters:
             if not self._is_excluded_from_chapter(record, OTHERS_NO_TOPIC):
-                record.add_to_chapter_presence(OTHERS_NO_TOPIC)
-                self.chapters[OTHERS_NO_TOPIC].add_row(record_id, record.to_chapter_row())
-                self.used_record_numbers.append(record_id)
+                self._add_record_to_chapter(record_id, record, OTHERS_NO_TOPIC)
 
     def __populate_direct_commit(self, record: CommitRecord, record_id: int | str) -> None:
         """
@@ -310,9 +323,7 @@ class ServiceChapters(BaseChapters):
         @return: None
         """
         if not self._is_excluded_from_chapter(record, DIRECT_COMMITS):
-            record.add_to_chapter_presence(DIRECT_COMMITS)
-            self.chapters[DIRECT_COMMITS].add_row(record_id, record.to_chapter_row())
-            self.used_record_numbers.append(record_id)
+            self._add_record_to_chapter(record_id, record, DIRECT_COMMITS)
 
     def __is_row_present(self, record_id: int | str) -> bool:
         """

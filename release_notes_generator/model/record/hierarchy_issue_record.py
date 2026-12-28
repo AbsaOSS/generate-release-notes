@@ -340,9 +340,11 @@ class HierarchyIssueRecord(IssueRecord):
         add_into_chapters: bool = True,
         label_filter: list[str] | None = None,
         exclude_labels: list[str] | None = None,
+        first_occurrence: bool = False,
     ) -> str:
         logger.debug("Rendering hierarchy issue row for issue #%s", self.issue.number)
-        row_prefix = f"{ActionInputs.get_duplicity_icon()} " if self.chapter_presence_count() > 1 else ""
+        is_duplicate = self.chapter_presence_count() > 1 and not first_occurrence
+        row_prefix = f"{ActionInputs.get_duplicity_icon()} " if is_duplicate else ""
         indent: str = "  " * self._level
         if self._level > 0:
             indent += "- "

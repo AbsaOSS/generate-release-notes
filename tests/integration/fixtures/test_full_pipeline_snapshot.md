@@ -11,10 +11,10 @@
 - 🔔 [#3](https://github.com/org/repo/issues/3) _Dual label item_ developed by @dev3 in [#30](https://github.com/org/repo/pull/30)
 
 ### Closed Issues without User Defined Labels ⚠️
-- 🔔 [#5](https://github.com/org/repo/issues/5) _Unlabeled no PR_
+- [#5](https://github.com/org/repo/issues/5) _Unlabeled no PR_
 
 ### Closed Issues without Pull Request ⚠️
-- [#5](https://github.com/org/repo/issues/5) _Unlabeled no PR_
+- 🔔 [#5](https://github.com/org/repo/issues/5) _Unlabeled no PR_
 - [#6](https://github.com/org/repo/issues/6) _Bug with no PR_
 
 ### Merged PRs without Issue and User Defined Labels ⚠️

@@ -21,6 +21,7 @@ Covers: scope=both, scope=none, scope=custom, scope=service.
 from collections.abc import Callable
 from datetime import datetime
 
+import pytest
 from pytest_mock import MockerFixture
 
 from github.GitRelease import GitRelease
@@ -29,6 +30,7 @@ from github.PullRequest import PullRequest
 from github.Repository import Repository
 
 from release_notes_generator.data.miner import DataMiner
+from release_notes_generator.utils.constants import MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES
 from tests.integration.helpers import build_mined_data, capture_run
 
 
@@ -83,8 +85,69 @@ def test_duplicity_scope_both_shows_icon_in_two_chapters(
     assert "Dual item" in alpha_section, "Record must appear in Alpha chapter"
     assert "Dual item" in beta_section, "Record must appear in Beta chapter"
 
-    # At least one occurrence must carry the duplicity icon
-    assert "\U0001f514" in actual, "Duplicity icon must appear for the duplicate entry"
+    # Only the second occurrence is a duplicate
+    assert "\U0001f514" not in alpha_section, "First occurrence must not carry the duplicity icon"
+    assert "- \U0001f514 [#1]" in beta_section, "Second occurrence must carry the duplicity icon"
+
+
+# ---------------------------------------------------------------------------
+# duplicity across custom and service chapters (issue #375)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "custom_title",
+    ["Alpha", MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES, f"service:{MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES}"],
+)
+@pytest.mark.parametrize("scope", ["both", "service"])
+def test_duplicity_icon_only_in_service_chapter_after_custom_chapter(
+    mocker: MockerFixture,
+    patch_env: Callable,
+    mock_github: object,
+    make_issue: Callable[..., Issue],
+    make_pr: Callable[..., PullRequest],
+    make_repo: Callable[..., Repository],
+    make_release: Callable[..., GitRelease],
+    scope: str,
+    custom_title: str,
+) -> None:
+    """The icon is only in the service chapter, even when the custom chapter has the same or a prefixed title."""
+    repo = make_repo("org/repo")
+    i1 = make_issue(1, "open", ["alpha"], title="Cross item", user_login="dev1")
+    pr10 = make_pr(10, title="Fix cross", body="Closes #1\n", user_login="dev1")
+
+    data = build_mined_data(
+        repo=repo,
+        issues=[(i1, repo)],
+        pull_requests=[(pr10, repo)],
+        commits=[],
+        release=make_release("v0.9.0"),
+        since=datetime(2023, 1, 1),
+    )
+    mocker.patch.object(DataMiner, "check_repository_exists", return_value=True)
+    mocker.patch.object(DataMiner, "mine_data", return_value=data)
+    mocker.patch(
+        "release_notes_generator.record.factory.default_record_factory.get_issues_for_pr",
+        return_value=set(),
+    )
+
+    actual = capture_run(
+        patch_env,
+        {
+            "INPUT_CHAPTERS": f'- {{title: "{custom_title}", label: alpha}}',
+            "INPUT_DUPLICITY_SCOPE": scope,
+            "INPUT_WARNINGS": "true",
+        },
+    )
+
+    # (chapter title, has icon) of each occurrence, in the rendered order
+    occurrences = [
+        (section.splitlines()[0], line.startswith("- \U0001f514 "))
+        for section in f"\n{actual}".split("\n### ")[1:]
+        for line in section.splitlines()[1:]
+        if "Cross item" in line
+    ]
+    assert occurrences == [(custom_title, False), (MERGED_PRS_LINKED_TO_NOT_CLOSED_ISSUES, True)]
 
 
 # ---------------------------------------------------------------------------
