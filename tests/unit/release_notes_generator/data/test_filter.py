@@ -17,6 +17,7 @@
 from unittest.mock import MagicMock
 from datetime import datetime, timedelta
 
+import pytest
 from github.Repository import Repository
 
 from release_notes_generator.data.filter import FilterByRelease
@@ -34,17 +35,17 @@ def test_filter_no_release(mocker):
     data.release = None
     data.compare_commit_shas = set()
     data.issues = [MagicMock(closed_at=None), MagicMock(closed_at=None)]
-    data.pull_requests = [MagicMock(merged_at=None), MagicMock(merged_at=None)]
+    data.pull_requests = {MagicMock(state="open"): data.home_repository, MagicMock(state="open"): data.home_repository}
     data.commits = [MagicMock(commit=MagicMock(author=MagicMock(date=None)))]
 
     # Apply filter
     filter_instance = FilterByRelease()
-    filter_instance.filter(data)
+    filtered_data = filter_instance.filter(data)
 
     # Assert no filtering occurred
-    assert len(data.issues) == 2
-    assert len(data.pull_requests) == 2
-    assert len(data.commits) == 1
+    assert len(filtered_data.issues) == 2
+    assert len(filtered_data.pull_requests) == 2
+    assert len(filtered_data.commits) == 1
     assert 0 == len(mock_log_info.call_args_list)
     assert 0 == len(mock_log_debug.call_args_list)
 
@@ -196,3 +197,29 @@ def test_filter_timestamp_mode_keeps_recent_prs():
     filtered = FilterByRelease().filter(data)
 
     assert new_pr in filtered.pull_requests
+
+
+# --- FilterByRelease PRs closed without merge ---
+
+
+@pytest.mark.parametrize(
+    "has_release, compare_commit_shas",
+    [(True, set()), (True, {"sha_abc"}), (False, set())],
+    ids=["timestamp-mode", "compare-mode", "no-release"],
+)
+def test_filter_ignores_prs_closed_without_merge(has_release, compare_commit_shas):
+    """PRs closed without merge are dropped in every mode while merged PRs are kept (issue #361)."""
+    data = MinedData(MagicMock(spec=Repository))
+    data.release = MagicMock() if has_release else None
+    data.since = datetime(2026, 5, 14)
+    data.compare_commit_shas = compare_commit_shas
+    closed_at = datetime(2026, 5, 15)
+    merged_pr = MagicMock(state="closed", merged_at=closed_at, closed_at=closed_at)
+    merged_pr.__deepcopy__ = lambda _memo: merged_pr
+    unmerged_pr = MagicMock(state="closed", merged_at=None, closed_at=closed_at)
+    unmerged_pr.__deepcopy__ = lambda _memo: unmerged_pr
+    data.pull_requests = {merged_pr: data.home_repository, unmerged_pr: data.home_repository}
+
+    filtered = FilterByRelease().filter(data)
+
+    assert list(filtered.pull_requests) == [merged_pr]

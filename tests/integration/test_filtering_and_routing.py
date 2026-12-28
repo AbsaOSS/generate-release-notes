@@ -237,11 +237,11 @@ def test_no_previous_release_includes_all_records(
 
 
 # ---------------------------------------------------------------------------
-# closed-but-not-merged PR routes to correct service chapter
+# PRs closed without merge are ignored
 # ---------------------------------------------------------------------------
 
 
-def test_closed_pr_not_merged_routes_to_service_chapter(
+def test_prs_closed_without_merge_are_ignored(
     mocker: MockerFixture,
     patch_env: Callable,
     mock_github: object,
@@ -250,19 +250,21 @@ def test_closed_pr_not_merged_routes_to_service_chapter(
     make_repo: Callable[..., Repository],
     make_release: Callable[..., GitRelease],
 ) -> None:
-    """A closed-but-not-merged PR lands in 'Closed PRs without Issue and User Defined Labels'."""
+    """PRs closed without merge are ignored: neither listed on their own nor linked to their issue (issue #361)."""
     repo = make_repo("org/repo")
     release = make_release("v0.9.0")
 
     i1 = make_issue(1, "closed", ["bug"], title="Normal issue", user_login="dev1")
     pr10 = make_pr(10, title="Normal PR", body="Closes #1\n", user_login="dev1")
-    # Closed but not merged, no issue mentions, no labels
+    # Closed but not merged: no issue mentions and no labels, user-defined label, linked to a released issue
+    pr97 = make_pr(97, title="Superseded PR", body="Closes #1\n", user_login="dev7", merged=False)
+    pr98 = make_pr(98, title="Refused PR", body="", user_login="dev8", labels=["bug"], merged=False)
     pr99 = make_pr(99, title="Abandoned PR", body="", user_login="dev9", merged=False)
 
     data = build_mined_data(
         repo=repo,
         issues=[(i1, repo)],
-        pull_requests=[(pr10, repo), (pr99, repo)],
+        pull_requests=[(pr10, repo), (pr97, repo), (pr98, repo), (pr99, repo)],
         commits=[],
         release=release,
         since=datetime(2023, 1, 1),
@@ -276,8 +278,10 @@ def test_closed_pr_not_merged_routes_to_service_chapter(
 
     actual = capture_run(patch_env, {"INPUT_WARNINGS": "true"})
 
-    closed_pr_section = actual.split("### Closed PRs without Issue and User Defined Labels")[1].split("###")[0]
-    assert "Abandoned PR" in closed_pr_section, "Closed-not-merged PR must appear in the correct service chapter"
+    assert "Normal issue" in actual
+    assert "#10" in actual, "Merged PR must stay linked to its issue"
+    for ignored in ("Superseded PR", "Refused PR", "Abandoned PR", "#97", "#98", "#99", "@dev7"):
+        assert ignored not in actual, f"PR closed without merge must be ignored, found: {ignored}"
 
 
 # ---------------------------------------------------------------------------

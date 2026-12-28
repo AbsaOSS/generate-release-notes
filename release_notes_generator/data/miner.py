@@ -40,6 +40,7 @@ from release_notes_generator.model.record.issue_record import IssueRecord
 from release_notes_generator.model.record.pull_request_record import PullRequestRecord
 from release_notes_generator.utils.decorators import safe_call_decorator
 from release_notes_generator.utils.github_rate_limiter import GithubRateLimiter
+from release_notes_generator.utils.pull_request_utils import is_closed_without_merge
 from release_notes_generator.utils.record_utils import get_commit_subject, get_id, parse_issue_id
 
 # GitHub PR references: merge/squash markers and bare #N from rebase-merge commits
@@ -103,7 +104,7 @@ class DataMiner:
 
         Logic:
           - Fetch commits between from_tag and to_tag using repo.compare().
-          - Extract PR numbers from commit messages and fetch those PRs.
+          - Extract PR numbers from commit messages and fetch those PRs, ignoring PRs closed without merge.
           - Filter out commits that already have a PR reference to avoid duplication.
         """
         from_tag = ActionInputs.get_from_tag_name()
@@ -150,10 +151,15 @@ class DataMiner:
         logger.debug("Compare mode: PR number(s) extracted from commit subjects: %s", sorted(pr_numbers))
         pulls: dict[PullRequest, Repository] = {}
         pr_commit_shas: set[str] = set()
+        unmerged_pr_numbers: set[int] = set()
         for number in sorted(pr_numbers):
             pr = self._safe_call(lambda n=number: self._get_pull_ignoring_not_found(repo, n))()
             if pr is None:
                 logger.debug("Compare mode: PR #%d could not be fetched; skipping.", number)
+                continue
+            if is_closed_without_merge(pr):
+                logger.debug("Compare mode: PR #%d was closed without merge; skipping.", number)
+                unmerged_pr_numbers.add(number)
                 continue
             self._register_pr_commit_shas(pr, pulls, pr_commit_shas, data.home_repository)
 
@@ -165,8 +171,9 @@ class DataMiner:
             if commit.sha in pr_commit_shas:
                 logger.debug("Compare mode: commit %s ('%s') excluded, matched PR commit SHA.", commit.sha, subject)
                 continue
-            has_pr_ref = bool(_PR_MERGE_ARTIFACT_RE.search(subject))
-            if has_pr_ref:
+            # A reference to a PR closed without merge must not hide a commit which is part of the release
+            referenced_prs = {int(m.group(1) or m.group(2)) for m in _PR_MERGE_ARTIFACT_RE.finditer(subject)}
+            if referenced_prs - unmerged_pr_numbers:
                 logger.debug("Compare mode: commit %s ('%s') excluded, subject references a PR.", commit.sha, subject)
                 continue
             commits_without_pr[commit] = data.home_repository
@@ -723,6 +730,11 @@ class DataMiner:
                         src_issue = ev.source.issue  # type: ignore[union-attr]
                         if getattr(src_issue, "pull_request", None):
                             pr = src_issue.as_pull_request()  # github.PullRequest.PullRequest
+                            if is_closed_without_merge(pr):
+                                logger.debug(
+                                    "PR #%s linked to issue %s was closed without merge; skipping.", pr.number, iid
+                                )
+                                continue
                             prs_of_cross_repo_issues[iid].append(pr)
             except Exception as e:  # pylint: disable=broad-exception-caught
                 logger.warning("Failed to fetch timeline events for issue %s: %s", iid, str(e))

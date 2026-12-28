@@ -545,6 +545,13 @@ def test_fetch_prs_for_fetched_cross_issues(mocker, mock_repo):
     src_issue_with_pr.as_pull_request.return_value = pr_obj
     ev_add = SimpleNamespace(event="cross-referenced", source=SimpleNamespace(issue=src_issue_with_pr))
 
+    # Event with PR closed without merge (skip)
+    src_issue_unmerged = mocker.Mock()
+    src_issue_unmerged.as_pull_request.return_value = mocker.Mock(
+        spec=PullRequest, number=5, state="closed", merged_at=None
+    )
+    ev_unmerged = SimpleNamespace(event="cross-referenced", source=SimpleNamespace(issue=src_issue_unmerged))
+
     # Event with cross-reference but no pull_request attribute (skip)
     src_issue_plain = mocker.Mock()
     if hasattr(src_issue_plain, "pull_request"):
@@ -557,7 +564,7 @@ def test_fetch_prs_for_fetched_cross_issues(mocker, mock_repo):
     # Issue 1: normal timeline
     issue_ok = mocker.Mock(spec=Issue)
     issue_ok.number = 10
-    issue_ok.get_timeline.return_value = [ev_add, ev_skip, ev_other]
+    issue_ok.get_timeline.return_value = [ev_unmerged, ev_add, ev_skip, ev_other]
 
     # Issue 2: raises on timeline
     issue_err = mocker.Mock(spec=Issue)
@@ -892,6 +899,59 @@ def test_mine_data_compare_mode_ignores_unmerged_pr_from_association_fallback(
     data = miner.mine_data()
 
     assert "directsha" in {c.sha for c in data.commits}
+
+
+def test_mine_data_compare_mode_ignores_referenced_pr_closed_without_merge(
+    mocker: MockerFixture, mock_repo: Repository
+) -> None:
+    """A PR closed without merge is ignored even when a commit subject references it, and the commit
+    itself stays in the release as a direct commit instead of silently vanishing (issue #361)."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "landedsha"
+    commit_mock.commit.message = "Apply change by hand (#99)"
+    commit_mock.get_pulls.return_value = []
+
+    pr99 = mocker.Mock(spec=PullRequest)
+    pr99.number = 99
+    pr99.state = "closed"
+    pr99.merged_at = None
+    pr99.get_commits.return_value = [commit_mock]
+    pr99.merge_commit_sha = None
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock],
+                                get_pull_side_effect=lambda _: pr99)
+    data = miner.mine_data()
+
+    assert data.pull_requests == {}
+    assert {c.sha for c in data.commits} == {"landedsha"}
+
+
+def test_mine_data_compare_mode_excludes_commit_referencing_merged_and_unmerged_pr(
+    mocker: MockerFixture, mock_repo: Repository
+) -> None:
+    """A commit referencing both a merged and an unmerged PR is accounted for by the merged one (issue #361)."""
+    commit_mock = mocker.Mock()
+    commit_mock.sha = "squashsha"
+    commit_mock.commit.message = "Supersede (#99) (#100)"
+
+    pr99 = mocker.Mock(spec=PullRequest)
+    pr99.number = 99
+    pr99.state = "closed"
+    pr99.merged_at = None
+
+    pr100 = mocker.Mock(spec=PullRequest)
+    pr100.number = 100
+    pr100.state = "closed"
+    pr100.merged_at = datetime(2026, 5, 8)
+    pr100.get_commits.return_value = []
+    pr100.merge_commit_sha = None
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[commit_mock],
+                                get_pull_side_effect=lambda n: pr99 if n == 99 else pr100)
+    data = miner.mine_data()
+
+    assert list(data.pull_requests) == [pr100]
+    assert data.commits == {}
 
 
 def test_mine_data_compare_mode_association_fallback_dedupes_by_pr_number(

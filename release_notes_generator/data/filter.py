@@ -25,6 +25,7 @@ from github.Repository import Repository
 
 from release_notes_generator.action_inputs import ActionInputs
 from release_notes_generator.model.mined_data import MinedData
+from release_notes_generator.utils.pull_request_utils import is_closed_without_merge
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class FilterByRelease(Filter):
         Filters issues, pull requests, and commits based on the latest release date.
         If the release is not None, it filters out closed issues, merged pull requests, and commits
         that occurred before the release date.
+        Pull requests closed without merge are never part of a release and are always filtered out.
 
         Parameters:
             data (MinedData): The mined data containing issues, pull requests, commits, and release information.
@@ -69,13 +71,18 @@ class FilterByRelease(Filter):
         md.since = data.since
         md.compare_commit_shas = data.compare_commit_shas
 
+        relevant_pulls = {pull: repo for pull, repo in data.pull_requests.items() if not is_closed_without_merge(pull)}
+        ignored_count = len(data.pull_requests) - len(relevant_pulls)
+        if ignored_count > 0:
+            logger.debug("Ignored %d pull request(s) closed without merge.", ignored_count)
+
         if data.release is not None:
             logger.info("Starting issue, prs and commit reduction by the latest release since time.")
 
             if data.compare_commit_shas:
                 # Compare mode: no time filtering, use exact sets from comparison
                 issues_dict = {}  # No issues in compare mode
-                pulls_dict = dict(data.pull_requests)
+                pulls_dict = relevant_pulls
                 commits_dict = dict(data.commits)
                 logger.debug("Compare mode: skipping all timestamp filters (issues, PRs, commits).")
             else:
@@ -86,7 +93,7 @@ class FilterByRelease(Filter):
                 # filter out merged PRs and commits before the date
                 pulls_seen: set[int] = set()
                 pulls_dict = {}
-                for pull, repo in data.pull_requests.items():
+                for pull, repo in relevant_pulls.items():
                     if data.since and (
                         (pull.merged_at and pull.merged_at >= data.since)
                         or (pull.closed_at and pull.closed_at >= data.since)
@@ -129,7 +136,7 @@ class FilterByRelease(Filter):
             )
         else:
             md.issues = deepcopy(data.issues)
-            md.pull_requests = deepcopy(data.pull_requests)
+            md.pull_requests = deepcopy(relevant_pulls)
             md.commits = deepcopy(data.commits)
 
         return md
