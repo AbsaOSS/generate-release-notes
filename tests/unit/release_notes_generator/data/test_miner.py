@@ -1011,6 +1011,39 @@ def test_mine_data_compare_mode_excludes_commit_when_pr_lookup_fails(
     assert data.commits == {}
 
 
+@pytest.mark.parametrize(
+    "message",
+    ["Apply change (#99)", "Apply change"],
+    ids=["pr-already-registered", "pr-found-by-association"],
+)
+def test_mine_data_compare_mode_excludes_rebased_commit_associated_with_merged_pr(
+    mocker: MockerFixture, mock_repo: Repository, message: str
+) -> None:
+    """A rebased commit associated with a merged PR is not a direct commit, even when its SHA is missing
+    from the commit list of that PR (issue #361)."""
+    rebased_commit = mocker.Mock()
+    rebased_commit.sha = "rebasedsha"
+    rebased_commit.commit.message = message
+
+    tip_commit = mocker.Mock()
+    tip_commit.sha = "tipsha"
+    tip_commit.commit.message = "Finish change (#100)" if "#99" in message else "Finish change"
+
+    pr99 = mocker.Mock(spec=PullRequest, number=99, state="closed", merged_at=None)
+    pr100 = mocker.Mock(spec=PullRequest, number=100, state="closed", merged_at=datetime(2026, 5, 8), merged=True)
+    pr100.get_commits.return_value = [mocker.Mock(sha="prerebasesha")]
+    pr100.merge_commit_sha = "tipsha"
+    rebased_commit.get_pulls.return_value = [pr100]
+    tip_commit.get_pulls.return_value = [pr100]
+
+    miner = _make_compare_miner(mocker, mock_repo, compare_commits=[rebased_commit, tip_commit],
+                                get_pull_side_effect=lambda n: pr99 if n == 99 else pr100)
+    data = miner.mine_data()
+
+    assert list(data.pull_requests) == [pr100]
+    assert data.commits == {}
+
+
 def test_mine_data_compare_mode_association_fallback_dedupes_by_pr_number(
     mocker: MockerFixture, mock_repo: Repository
 ) -> None:

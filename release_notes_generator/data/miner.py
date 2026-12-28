@@ -195,7 +195,12 @@ class DataMiner:
                 for pr in associated_prs or []:
                     # Simple PR objects need lazy-loading via _safe_call to access `merged` attribute
                     is_merged = self._safe_call(lambda p=pr: p.merged)()
-                    if not is_merged or pr.number in registered_pr_numbers:
+                    if not is_merged:
+                        continue
+                    # The association itself proves the commit belongs to the PR; for rebase-merged PRs
+                    # the landed SHA may be missing from get_commits() and merge_commit_sha.
+                    pr_commit_shas.add(commit.sha)
+                    if pr.number in registered_pr_numbers:
                         continue
                     logger.debug(
                         "Compare mode: commit %s is associated with merged PR #%d not found via commit subjects.",
