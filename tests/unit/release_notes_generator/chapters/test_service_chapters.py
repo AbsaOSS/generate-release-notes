@@ -200,6 +200,25 @@ def test_to_string_duplicity_icon_from_second_rendered_occurrence(
     assert [row.startswith("- 🔔 ") for row in rows] == expected_icons
 
 
+@pytest.mark.parametrize("next_batch", ["empty", "other_record", "same_record"])
+def test_populate_incrementally_keeps_duplicity_icons(
+    record_with_issue_closed_no_pull, pull_request_record_merged, next_batch
+):
+    """A later populate call does not put the icon on the first occurrence of an already rendered record."""
+    batches = {
+        "empty": {},
+        "other_record": {2: pull_request_record_merged},
+        "same_record": {1: record_with_issue_closed_no_pull},
+    }
+    service_chapters = ServiceChapters(user_defined_labels=["bug", "enhancement"])
+    service_chapters.populate({1: record_with_issue_closed_no_pull})
+    service_chapters.populate(batches[next_batch])
+
+    rows = [line for line in service_chapters.to_string().splitlines() if "[#121]" in line]
+
+    assert [row.startswith("- 🔔 ") for row in rows] == [False, True]
+
+
 # to_string with custom chapter order
 
 

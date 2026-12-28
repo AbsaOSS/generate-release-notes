@@ -193,12 +193,15 @@ class ServiceChapters(BaseChapters):
         Records are assigned in a different order than chapters are printed. Counting the presence in the output
         order keeps the first visible occurrence without the duplicity icon and marks only the later ones.
         Chapters missing in the output (hidden or not ordered) do not count as an occurrence.
+        Rows rendered by a previous `populate` call are kept, as the presence count has already moved past them.
         """
         visible_titles = [title for title in self.chapter_order if title not in self.hidden_chapters]
         invisible_titles = [title for title in self.chapters if title not in visible_titles]
 
         for title in invisible_titles + visible_titles:
             for record_id, record in self._assigned_records.get(title, {}).items():
+                if record_id in self.chapters[title].rows:
+                    continue
                 if title in visible_titles:
                     record.add_to_chapter_presence(title)
                 self.chapters[title].add_row(record_id, record.to_chapter_row())
